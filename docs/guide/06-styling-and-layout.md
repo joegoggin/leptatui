@@ -26,7 +26,7 @@ Fill in `src/layouts/root/style.rs` with these contents.
 ```rust
 use leptatui::prelude::*;
 
-pub(super) fn use_root_layout_styles() {
+pub(super) fn use_root_layout_styles() -> Stylesheet {
     stylesheet! {
         H1 { fg: Color::LightCyan; }
         Button:focus { fg: Color::Yellow; }

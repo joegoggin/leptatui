@@ -586,11 +586,32 @@ fn expand_fallible_body(
     };
 
     let view = match tail {
-        Stmt::Expr(expression, None) => quote! { #expression },
-        Stmt::Macro(statement) if statement.semi_token.is_none() => {
-            let invocation = statement.mac;
+        Stmt::Expr(
+            syn::Expr::Macro(syn::ExprMacro {
+                mac: invocation, ..
+            }),
+            None,
+        )
+        | Stmt::Macro(syn::StmtMacro {
+            mac: invocation,
+            semi_token: None,
+            ..
+        }) => {
+            let path = &invocation.path;
+            if path.is_ident("todo")
+                || (path.segments.len() == 2
+                    && (path.segments[0].ident == "std" || path.segments[0].ident == "core")
+                    && path.segments[1].ident == "todo")
+            {
+                // The setup closure supplies the concrete result type.
+                return Ok(quote! {{
+                    #(#statements)*
+                    #invocation
+                }});
+            }
             quote! { #invocation }
         }
+        Stmt::Expr(expression, None) => quote! { #expression },
         statement => {
             return Err(Error::new_spanned(
                 statement,

@@ -171,7 +171,9 @@ fn CustomErrorPage() -> ViewResult<impl IntoView> {
 #[component]
 fn ContextErrorPage() -> ViewResult<impl IntoView> {
     if let Err(error) = load_demo_data() {
-        view_error!(error => "The context demo failed while loading its data");
+        return Err(
+            ViewError::from(error).context("The context demo failed while loading its data")
+        );
     }
     view! { <Text>"This view is never reached."</Text> }
 }

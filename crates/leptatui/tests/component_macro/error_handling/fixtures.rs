@@ -61,7 +61,8 @@ fn MacroLongError() -> leptatui::ViewResult<impl leptatui::IntoView> {
 fn MacroContextError() -> leptatui::ViewResult<impl leptatui::IntoView> {
     let operation: std::io::Result<()> = Err(std::io::Error::other("source detail"));
     if let Err(error) = operation {
-        leptatui::view_error!(error => "custom context");
+        let message = format!("custom context: {error}");
+        return Err(leptatui::ViewError::from(error).context(message));
     }
     text("unreachable")
 }

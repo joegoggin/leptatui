@@ -51,7 +51,7 @@ fn Replaced() -> ViewResult<impl IntoView> {
     view! { <Text>"loaded"</Text> }
 }
 
-/// Builds a component that preserves its source error as context.
+/// Builds a component that formats an error into a custom message.
 ///
 /// # Returns
 ///
@@ -59,11 +59,11 @@ fn Replaced() -> ViewResult<impl IntoView> {
 ///
 /// # Errors
 ///
-/// Returns [`ViewError`] retaining its source error beneath custom context.
+/// Returns [`ViewError`] containing the formatted message.
 #[component]
-fn Contextual() -> ViewResult<impl IntoView> {
+fn FormattedError() -> ViewResult<impl IntoView> {
     if let Err(error) = load_value() {
-        view_error!(error => "could not load fixture {}", 1);
+        view_error!("could not load fixture: {error}");
     }
     view! { <Text>"loaded"</Text> }
 }
@@ -83,7 +83,14 @@ fn Explicit() -> std::result::Result<impl IntoView, std::io::Error> {
     view! { <Text>{value}</Text> }
 }
 
-/// Constructs every fallible fixture component.
+/// Checks that an unfinished component can still propagate setup errors.
+#[component]
+fn Unfinished() -> ViewResult<impl IntoView> {
+    let _value = load_value()?;
+    todo!()
+}
+
+/// Constructs the completed fallible fixture components.
 ///
 /// # Returns
 ///
@@ -91,6 +98,6 @@ fn Explicit() -> std::result::Result<impl IntoView, std::io::Error> {
 fn main() {
     let _ = Propagated::new();
     let _ = Replaced::new();
-    let _ = Contextual::new();
+    let _ = FormattedError::new();
     let _ = Explicit::new();
 }

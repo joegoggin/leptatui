@@ -72,6 +72,7 @@ use crate::draft::Draft;
 #[component]
 pub(crate) fn NotePreview() -> impl IntoView {
     let Draft { title, body, .. } = expect_context::<Draft>();
+
     view! {
         <Div>
             <H2>{title}</H2>

@@ -129,6 +129,13 @@ fn generated_route_link_renders_default_styles() -> leptatui::app::Result<()> {
     let mut component = MacroRouteLinkRoot::new();
     let terminal = render_component(&mut component, 12, 2)?;
     let initial = terminal.backend().buffer();
+    assert!(
+        initial
+            .content()
+            .iter()
+            .filter(|cell| cell.symbol() == " ")
+            .all(|cell| !cell.modifier.contains(Modifier::UNDERLINED))
+    );
     let home = initial
         .content()
         .iter()
@@ -158,6 +165,13 @@ fn generated_route_link_renders_default_styles() -> leptatui::app::Result<()> {
     );
     let terminal = render_component(&mut component, 12, 2)?;
     let navigated = terminal.backend().buffer();
+    assert!(
+        navigated
+            .content()
+            .iter()
+            .filter(|cell| cell.symbol() == " ")
+            .all(|cell| !cell.modifier.contains(Modifier::UNDERLINED))
+    );
     let home = navigated
         .content()
         .iter()

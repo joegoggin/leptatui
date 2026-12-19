@@ -228,7 +228,8 @@ fn fallible_component_error_replaces_complete_router_shell() -> leptatui::app::R
 /// # Example Under Test
 ///
 /// ```text
-/// view_error!(error => "custom context")
+/// ViewError::from(error).context(message)
+/// message = "custom context: source detail"
 /// error = "source detail"
 /// ```
 ///
@@ -242,8 +243,8 @@ fn fallible_component_preserves_context_source_chain() -> leptatui::app::Result<
     let terminal = render_component(&mut component, 80, 16)?;
     let text = rendered_text(&terminal);
 
-    assert!(text.contains("custom context"), "rendered text: {text:?}");
-    assert!(text.contains("source detail"), "rendered text: {text:?}");
+    assert!(text.contains("custom context: source detail"), "rendered text: {text:?}");
+    assert_eq!(text.matches("source detail").count(), 2, "{text:?}");
 
     Ok(())
 }

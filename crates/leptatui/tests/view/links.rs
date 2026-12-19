@@ -46,6 +46,7 @@ fn link_renders_default_and_focused_styles() -> leptatui::app::Result<()> {
     let mut view = link("Guide", "https://example.com");
     let mut terminal = Terminal::new(TestBackend::new(8, 1))?;
     draw_view(&mut terminal, &view)?;
+    assert!(!cell_modifiers(&terminal, 5, 0, 8).contains(Modifier::UNDERLINED));
     assert!(cell_modifiers(&terminal, 0, 0, 8).contains(Modifier::UNDERLINED));
     assert!(!cell_modifiers(&terminal, 0, 0, 8).contains(Modifier::REVERSED));
     assert_eq!(cell_colors(&terminal, 0, 0, 8).0, Color::Blue);
@@ -55,6 +56,7 @@ fn link_renders_default_and_focused_styles() -> leptatui::app::Result<()> {
         KeyControl::Handled
     );
     draw_view(&mut terminal, &view)?;
+    assert!(!cell_modifiers(&terminal, 5, 0, 8).contains(Modifier::UNDERLINED));
     let focused = cell_modifiers(&terminal, 0, 0, 8);
     assert_eq!(
         cell_colors(&terminal, 0, 0, 8),
@@ -65,11 +67,24 @@ fn link_renders_default_and_focused_styles() -> leptatui::app::Result<()> {
 
     view.metadata_mut().set_visited(true);
     draw_view(&mut terminal, &view)?;
+    assert!(!cell_modifiers(&terminal, 5, 0, 8).contains(Modifier::UNDERLINED));
     assert_eq!(
         cell_colors(&terminal, 0, 0, 8),
         (Color::Magenta, Color::DarkGray)
     );
     assert!(cell_modifiers(&terminal, 0, 0, 8).contains(Modifier::UNDERLINED));
+    Ok(())
+}
+
+#[test]
+fn wrapped_link_underlines_each_label_row() -> leptatui::app::Result<()> {
+    let view = link("Guide here", "https://example.com");
+    let mut terminal = Terminal::new(TestBackend::new(6, 2))?;
+    draw_view(&mut terminal, &view)?;
+
+    assert!(cell_modifiers(&terminal, 4, 0, 6).contains(Modifier::UNDERLINED));
+    assert!(cell_modifiers(&terminal, 3, 1, 6).contains(Modifier::UNDERLINED));
+    assert!(!cell_modifiers(&terminal, 4, 1, 6).contains(Modifier::UNDERLINED));
     Ok(())
 }
 

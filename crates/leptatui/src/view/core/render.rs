@@ -1,6 +1,7 @@
 //! Shared rendering and vertical-geometry helpers.
 
 use ratatui::{
+    style::{Modifier, Style},
     text::Text,
     widgets::{Paragraph, Wrap},
 };
@@ -20,6 +21,38 @@ pub(crate) fn semantic_paragraph(content: &Text<'static>, style: TuiStyle) -> Pa
     Paragraph::new(content.clone())
         .style(style.to_ratatui_style())
         .wrap(Wrap { trim: false })
+}
+
+/// Renders a link with its underline applied to the label glyphs.
+pub(crate) fn render_link_label(
+    ctx: &mut RenderCtx<'_, '_>,
+    metadata: &StyleMetadata,
+    content: &Text<'static>,
+    mut style: TuiStyle,
+) {
+    let mut label = content.clone();
+    if let Some(modifiers) = &mut style.modifiers
+        && modifiers.contains(Modifier::UNDERLINED)
+    {
+        modifiers.remove(Modifier::UNDERLINED);
+        label.style = Style::new()
+            .add_modifier(Modifier::UNDERLINED)
+            .patch(label.style);
+    }
+
+    let paragraph = Paragraph::new(label)
+        .style(style.to_ratatui_style())
+        .wrap(Wrap { trim: false });
+    if let Some(geometry) = ctx.active_layout_geometry(metadata) {
+        ctx.with_area(geometry.border_box, |ctx| {
+            ctx.render_widget(style.to_block());
+        });
+        ctx.with_area(geometry.content_box, |ctx| {
+            ctx.render_widget(paragraph);
+        });
+    } else {
+        ctx.render_widget(paragraph);
+    }
 }
 
 /// Converts a line count into a saturated terminal height.

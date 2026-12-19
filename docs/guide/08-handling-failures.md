@@ -68,11 +68,7 @@ support the usual focus and activation keys.
 
 ## Add context to an error
 
-`view_error!("Could not load the note")` returns an intentional diagnostic.
-`view_error!(error => "Could not load the note")` preserves an underlying
-error as its source. Use it inside a fallible component when a lower-level
-message needs application context. Fill in
-`src/pages/required_file/page.rs` with the following code.
+Fill in `src/pages/required_file/page.rs` with the following code.
 
 ```rust
 use leptatui::prelude::*;
@@ -81,7 +77,7 @@ use leptatui::prelude::*;
 pub(crate) fn RequiredFile() -> ViewResult<impl IntoView> {
     let source = match std::fs::read_to_string("note.md") {
         Ok(source) => source,
-        Err(error) => view_error!(error => "Could not load note.md"),
+        Err(_) => view_error!("Could not load note.md"),
     };
     view! { <Paragraph>{source}</Paragraph> }
 }
@@ -89,6 +85,21 @@ pub(crate) fn RequiredFile() -> ViewResult<impl IntoView> {
 
 This small example performs a synchronous read during setup. For interactive
 loading and saving, chapter 10 uses asynchronous filesystem operations.
+
+Pass fixed text directly with `view_error!("Could not load note.md")`.
+Include an error’s text with `view_error!("Error: {}", error)`. To keep the
+original error in the diagnostic chain, return
+`Err(ViewError::from(error).context("Could not load note.md"))`.
+
+Use a block when building a message takes multiple steps and you have no
+source to retain.
+
+```rust,ignore
+view_error!(_ => {
+    let path = notes_dir.join("note.md");
+    format!("Could not load {}", path.display())
+})
+```
 
 Resource and action errors remain ordinary `Result` values. Render those
 locally when a failed request should leave the editor usable. Use fallible
@@ -100,22 +111,6 @@ and panic cleanup. Chapter 9 will display
 request failures beside the draft instead of replacing the whole screen.
 
 ## Wire the demonstrations into the app
-
-Import both pages in `src/app.rs`. Keep the parameter/query models private
-to the details page. In the application navigation `Div`, after Preview, add:
-
-```rust
-<A href="/notes/1?line=3">"Note details"</A>
-<A href="/notes/abc">"Invalid note"</A>
-<A href="/required-file">"Read note.md"</A>
-```
-
-Inside `Routes`, after the preview route, add:
-
-```rust
-<Route path="/notes/:id" view=NoteDetails />
-<Route path="/required-file" view=RequiredFile />
-```
 
 Expose `NoteDetails` from its page module in `src/pages/note_details/mod.rs`.
 The full file should now look like this.
@@ -156,6 +151,21 @@ In `src/app.rs`, replace the page import.
 
 ```rust
 use crate::pages::{NotFound, NoteDetails, NoteEditor, NotePreview, RequiredFile};
+```
+
+With both page components imported, add these links after Preview in the application navigation `Div`.
+
+```rust
+<A href="/notes/1?line=3">"Note details"</A>
+<A href="/notes/abc">"Invalid note"</A>
+<A href="/required-file">"Read note.md"</A>
+```
+
+Inside `Routes`, after the preview route, add:
+
+```rust
+<Route path="/notes/:id" view=NoteDetails />
+<Route path="/required-file" view=RequiredFile />
 ```
 
 Run `cargo run` and open **Note details**, then **Invalid note**. The latter
@@ -299,6 +309,7 @@ struct NoteQuery {
 pub(crate) fn NoteDetails() -> ViewResult<impl IntoView> {
     let params = use_params::<NoteParams>()?;
     let query = use_query::<NoteQuery>()?;
+
     view! { <Text>{format!("Note {}, line {:?}", params.id, query.line)}</Text> }
 }
 ```
@@ -320,7 +331,7 @@ use leptatui::prelude::*;
 pub(crate) fn RequiredFile() -> ViewResult<impl IntoView> {
     let source = match std::fs::read_to_string("note.md") {
         Ok(source) => source,
-        Err(error) => view_error!(error => "Could not load note.md"),
+        Err(_) => view_error!("Could not load note.md"),
     };
     view! { <Paragraph>{source}</Paragraph> }
 }

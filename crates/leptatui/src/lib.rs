@@ -48,8 +48,7 @@
 //!
 //! Component setup that can fail returns [`ViewResult<impl IntoView>`]. The
 //! [`macro@component`] supports `?` and automatically wraps the final bare
-//! view expression. [`view_error!`] returns an intentional custom error, with
-//! an optional source-preserving form:
+//! view expression. [`view_error!`] returns an intentional custom error:
 //!
 //! ```
 //! use leptatui::prelude::*;
@@ -58,7 +57,7 @@
 //! fn Fallible() -> ViewResult<impl IntoView> {
 //!     let result: std::io::Result<()> = Ok(());
 //!     if let Err(error) = result {
-//!         view_error!(error => "failed to prepare the view");
+//!         view_error!("failed to prepare the view: {error}");
 //!     }
 //!     view! { <Text>"Ready"</Text> }
 //! }
@@ -319,9 +318,9 @@ pub type ViewResult<T> = std::result::Result<T, ViewError>;
 
 /// Returns a custom error from a fallible component.
 ///
-/// The one-part form creates a new [`ViewError`] from a formatted message. The
-/// source-preserving form converts its first expression into a [`ViewError`]
-/// and attaches the formatted message as context.
+/// Pass a format string directly to create a message-only [`ViewError`], or
+/// use `_ => { ... }` to compute the message in a block. To retain an
+/// original error as the source, use [`ViewError::context`].
 ///
 /// ```
 /// use leptatui::prelude::*;
@@ -330,21 +329,47 @@ pub type ViewResult<T> = std::result::Result<T, ViewError>;
 /// #[component]
 /// fn Example() -> ViewResult<impl IntoView> {
 ///     if let Err(error) = load() {
-///         view_error!(error => "failed to load the example");
+///         view_error!("failed to load the example: {error}");
 ///     }
 ///
 ///     view! { <Text>"Loaded"</Text> }
 /// }
 /// # let _ = Example::new();
 /// ```
+///
+/// ```
+/// use leptatui::{ViewResult, view_error};
+///
+/// fn fixed_message() -> ViewResult<()> {
+///     view_error!("Could not load note.md")
+/// }
+///
+/// fn computed_message(path: &str) -> ViewResult<()> {
+///     view_error!(_ => {
+///         let path = path.trim();
+///         format!("Could not load {path}")
+///     })
+/// }
+///
+/// fn formatted_message(error: std::io::Error) -> ViewResult<()> {
+///     view_error!("Could not load {error}")
+/// }
+///
+/// for result in [
+///     fixed_message(),
+///     computed_message(" note.md "),
+///     formatted_message(std::io::Error::other("note.md")),
+/// ] {
+///     let error = result.unwrap_err();
+///     assert_eq!(error.to_string(), "Could not load note.md");
+///     assert_eq!(error.chain().count(), 1);
+/// }
+/// ```
 #[macro_export]
 macro_rules! view_error {
-    ($source:expr => $($message:tt)+) => {{
-        let __leptatui_error: $crate::ViewError =
-            ::core::convert::Into::into($source);
-        return ::core::result::Result::Err(
-            __leptatui_error.context(::std::format!($($message)+)),
-        );
+    (_ => $message:block $(,)?) => {{
+        let message: ::std::string::String = ::core::convert::Into::into($message);
+        return ::core::result::Result::Err($crate::ViewError::msg(message));
     }};
     ($($message:tt)+) => {{
         return ::core::result::Result::Err(
