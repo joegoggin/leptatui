@@ -14,7 +14,7 @@ mod props;
 
 use proc_macro2::TokenStream;
 use quote::quote;
-use syn::{Error, ItemFn, Stmt};
+use syn::{Error, Expr, ItemFn, Stmt, parse_quote};
 
 use super::signature;
 
@@ -76,6 +76,20 @@ pub(super) fn component(input_fn: ItemFn) -> syn::Result<TokenStream> {
     let setup_body = if fallible_error.is_some() {
         expand_fallible_body(&mut body.stmts, &leptatui)?
     } else {
+        if let Some(Stmt::Expr(tail, None)) = body.stmts.last_mut()
+            && let Expr::Macro(expression) = tail
+        {
+            let path = &expression.mac.path;
+            let prelude_todo = path.is_ident("todo");
+            let standard_todo = path.segments.len() == 2
+                && path.segments[1].ident == "todo"
+                && (path.segments[0].ident == "core" || path.segments[0].ident == "std");
+            if prelude_todo || standard_todo {
+                // A diverging expression needs a concrete type before view conversion.
+                let placeholder = &expression.mac;
+                *tail = parse_quote! { (|| -> #leptatui::AnyView { #placeholder })() };
+            }
+        }
         quote! { #body }
     };
     let setup_fn = expand_setup_fn(

@@ -36,11 +36,13 @@ Fill in `src/services/notes.rs` with these contents.
 ```rust
 pub(crate) async fn load_note() -> Result<String, String> {
     tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+
     Ok(String::from("A note from the mock service"))
 }
 
 pub(crate) async fn save_note(body: String) -> Result<String, String> {
     tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+
     if body.trim().is_empty() {
         Err(String::from("Write something before saving"))
     } else {
@@ -48,52 +50,6 @@ pub(crate) async fn save_note(body: String) -> Result<String, String> {
     }
 }
 ```
-
-## Read with a resource
-
-A resource runs an async fetcher when its reactive source changes or when you
-call `refetch`. The toolbar
-imports `load_note` and creates a resource during component setup:
-
-```rust
-let loaded = Resource::new(|| (), |_| load_note());
-```
-
-`get()` returns `None` before completion, then `Some(output)`. The output can
-itself be `Ok(value)` or `Err(error)`. `is_loading()` is separate from that
-value: reloading retains the previous result. Older requests cannot overwrite
-the result of a newer request.
-
-The toolbar deliberately requires **Use loaded note** before replacing the
-draft. A background read should not unexpectedly erase text the user is typing.
-**Reload** fetches again; it does not apply the result automatically.
-
-## Write with an action
-
-An action starts only when you dispatch an input. Put the mock validation and
-save delay in `pub(crate) async fn save_note(body: String) -> Result<String, String>`
-in the same service module. Clone borrowed input before passing ownership to
-its future:
-
-```rust
-let save = Action::new(|body: &String| save_note(body.clone()));
-```
-
-`dispatch(body.get_untracked())` takes a snapshot. `is_pending()` reports work
-in progress, `input()` is present while pending, `value()` retains the latest
-output, and `version()` records completions. `clear()` clears action state.
-Actions also ignore stale completions. If you want to refresh a resource after
-a successful mutation, call `refetch()` or update the signal used as its source.
-
-The mock save acknowledges the text but does not persist it. The next chapter
-replaces it with real file operations.
-
-For work outside resources/actions, `spawn` schedules a `Send` future and
-`spawn_local` supports local futures. Create async work under the running Tokio
-app. `spawn_local` requires the managed app's local task set (or an explicit
-Tokio local task set). Prefer resource/action handles when the UI needs pending and result
-state. See the [async reference](../reference/async.md) and run
-`cargo run --example async_crud` for refetch-after-mutation behavior.
 
 ## Connect the toolbar
 
@@ -116,6 +72,7 @@ pub(crate) fn DataToolbar() -> impl IntoView {
     let reload = loaded.clone();
     let apply = loaded.clone();
     let save_button = save.clone();
+
     view! {
         <Div>
             <Div class="notes-shell__actions">
@@ -132,28 +89,32 @@ pub(crate) fn DataToolbar() -> impl IntoView {
                     save_button.dispatch(body.get_untracked());
                 }>"Save body"</Button>
             </Div>
-            <Text>{move || {
-                if loaded.is_loading() {
-                    String::from("Loading...")
-                } else {
-                    match loaded.get() {
-                        None => String::from("Not loaded"),
-                        Some(Ok(_)) => String::from("Loaded; choose Use loaded note to apply"),
-                        Some(Err(error)) => format!("Load failed: {error}"),
+            <Text>
+                {move || {
+                    if loaded.is_loading() {
+                        String::from("Loading...")
+                    } else {
+                        match loaded.get() {
+                            None => String::from("Not loaded"),
+                            Some(Ok(_)) => String::from("Loaded; choose Use loaded note to apply"),
+                            Some(Err(error)) => format!("Load failed: {error}"),
+                        }
                     }
-                }
-            }}</Text>
-            <Text>{move || {
-                if save.is_pending() {
-                    String::from("Saving...")
-                } else {
-                    match save.value().get() {
-                        None => String::from("No save yet"),
-                        Some(Ok(message)) => message,
-                        Some(Err(error)) => format!("Save failed: {error}"),
+                }}
+            </Text>
+            <Text>
+                {move || {
+                    if save.is_pending() {
+                        String::from("Saving...")
+                    } else {
+                        match save.value().get() {
+                            None => String::from("No save yet"),
+                            Some(Ok(message)) => message,
+                            Some(Err(error)) => format!("Save failed: {error}"),
+                        }
                     }
-                }
-            }}</Text>
+                }}
+            </Text>
         </Div>
     }
 }
@@ -192,16 +153,101 @@ pub(crate) use root::DataToolbar;
 pub(crate) use root::RootLayout;
 ```
 
+## Show the toolbar in the app
+
 In `src/app.rs`, add this import alongside the existing `RootLayout` import.
 
 ```rust
 use crate::layouts::DataToolbar;
 ```
 
-Inside `RootLayout`, add `<DataToolbar />` immediately above the opening `<Routes fallback=NotFound>` tag.
+In the `view!` block of `NotesApp`, add `<DataToolbar />` after the navigation
+links and before `<Routes>`. This puts the toolbar above the editor.
 
-Run `cargo run` and wait for loading to finish. Tab to **Use loaded note**
-and press Enter to fill the body. Activate **Save body**, then clear the body
+```rust
+view! {
+    <Router initial_path="/edit">
+        <RootLayout>
+            <Div class="notes-shell__actions">
+                <A href="/edit">"Edit"</A>
+                <A href="/preview">"Preview"</A>
+                <A href="/notes/1?line=3">"Note details"</A>
+                <A href="/notes/abc">"Invalid note"</A>
+                <A href="/required-file">"Read note.md"</A>
+            </Div>
+            <DataToolbar />
+            <Routes fallback=NotFound>
+                <Route path="/edit" view=NoteEditor />
+                <Route path="/preview" view=NotePreview />
+                <Route path="/notes/:id" view=NoteDetails />
+                <Route path="/required-file" view=RequiredFile />
+            </Routes>
+        </RootLayout>
+    </Router>
+}
+```
+
+## Read with a resource
+
+The toolbar imports `load_note` and creates a resource during component setup.
+
+```rust
+let loaded = Resource::new(|| (), |_| load_note());
+```
+
+The first argument is the source closure. The resource passes its return value
+to the second argument, the async fetcher. If the source reads a signal, a change
+to the source's return value triggers another fetch. For example,
+`move || note_id.get()` would pass the current note ID to the fetcher and trigger
+another fetch when the ID changes.
+
+Here, `|| ()` reads no signals and always returns `()`, Rust's unit value. The
+`_` in `|_| load_note()` ignores that value because `load_note` takes no
+arguments. The resource fetches once when created. The **Reload** button calls
+`refetch()` to run the fetcher again.
+
+`get()` returns `None` before completion, then `Some(output)`. The output can
+itself be `Ok(value)` or `Err(error)`. `is_loading()` is separate from that
+value: reloading retains the previous result. Older requests cannot overwrite
+the result of a newer request.
+
+The toolbar deliberately requires **Use loaded note** before replacing the
+draft. A background read should not unexpectedly erase text the user is typing.
+**Reload** fetches again; it does not apply the result automatically.
+
+## Write with an action
+
+An action starts only when you dispatch an input. The toolbar clones the
+borrowed input so the async `save_note` function can take ownership of the text.
+
+```rust
+let save = Action::new(|body: &String| save_note(body.clone()));
+```
+
+`dispatch(body.get_untracked())` takes a snapshot. `is_pending()` reports work
+in progress, `input()` is present while pending, `value()` retains the latest
+output, and `version()` records completions. `clear()` clears action state.
+Actions also ignore stale completions. If you want to refresh a resource after
+a successful mutation, call `refetch()` or update the signal used as its source.
+
+The mock save acknowledges the text but does not persist it. The next chapter
+replaces it with real file operations.
+
+For work outside resources/actions, `spawn` schedules a `Send` future and
+`spawn_local` supports local futures. Create async work under the running Tokio
+app. `spawn_local` requires the managed app's local task set (or an explicit
+Tokio local task set). Prefer resource/action handles when the UI needs pending and result
+state. See the [async reference](../reference/async.md) and run
+`cargo run --example async_crud` for refetch-after-mutation behavior.
+
+## Try the toolbar
+
+Run `cargo run`. On the Edit screen, look below **Read note.md** for
+**Reload**, **Use loaded note**, and **Save body**. If the editor appears
+immediately below the links, check [Show the toolbar in the app](#show-the-toolbar-in-the-app).
+
+Wait for loading to finish, then Tab to **Use loaded note** and press Enter
+to fill the body. Activate **Save body**, then clear the body
 and activate **Save body** again to see a validation message.
 
 ## Complete files for this chapter
@@ -268,6 +314,7 @@ pub(crate) fn NotesApp() -> impl IntoView {
         }
         KeyControl::Pass
     });
+
     let title = RwSignal::new(String::from("First note"));
     let body = RwSignal::new(String::from("Learn to build a terminal application."));
     let status = RwSignal::new(String::from("Editing"));
@@ -326,6 +373,7 @@ pub(crate) fn DataToolbar() -> impl IntoView {
     let reload = loaded.clone();
     let apply = loaded.clone();
     let save_button = save.clone();
+
     view! {
         <Div>
             <Div class="notes-shell__actions">
@@ -342,28 +390,32 @@ pub(crate) fn DataToolbar() -> impl IntoView {
                     save_button.dispatch(body.get_untracked());
                 }>"Save body"</Button>
             </Div>
-            <Text>{move || {
-                if loaded.is_loading() {
-                    String::from("Loading...")
-                } else {
-                    match loaded.get() {
-                        None => String::from("Not loaded"),
-                        Some(Ok(_)) => String::from("Loaded; choose Use loaded note to apply"),
-                        Some(Err(error)) => format!("Load failed: {error}"),
+            <Text>
+                {move || {
+                    if loaded.is_loading() {
+                        String::from("Loading...")
+                    } else {
+                        match loaded.get() {
+                            None => String::from("Not loaded"),
+                            Some(Ok(_)) => String::from("Loaded; choose Use loaded note to apply"),
+                            Some(Err(error)) => format!("Load failed: {error}"),
+                        }
                     }
-                }
-            }}</Text>
-            <Text>{move || {
-                if save.is_pending() {
-                    String::from("Saving...")
-                } else {
-                    match save.value().get() {
-                        None => String::from("No save yet"),
-                        Some(Ok(message)) => message,
-                        Some(Err(error)) => format!("Save failed: {error}"),
+                }}
+            </Text>
+            <Text>
+                {move || {
+                    if save.is_pending() {
+                        String::from("Saving...")
+                    } else {
+                        match save.value().get() {
+                            None => String::from("No save yet"),
+                            Some(Ok(message)) => message,
+                            Some(Err(error)) => format!("Save failed: {error}"),
+                        }
                     }
-                }
-            }}</Text>
+                }}
+            </Text>
         </Div>
     }
 }
@@ -420,11 +472,13 @@ pub(crate) mod notes;
 ```rust
 pub(crate) async fn load_note() -> Result<String, String> {
     tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+
     Ok(String::from("A note from the mock service"))
 }
 
 pub(crate) async fn save_note(body: String) -> Result<String, String> {
     tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+
     if body.trim().is_empty() {
         Err(String::from("Write something before saving"))
     } else {
