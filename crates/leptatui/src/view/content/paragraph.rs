@@ -36,6 +36,20 @@ pub fn paragraph(content: impl Into<RichText>) -> ParagraphView {
     }
 }
 
+impl ParagraphView {
+    pub(crate) fn focused_inline_link_rect(
+        &self,
+        ctx: &RenderCtx<'_, '_>,
+    ) -> Option<ratatui::layout::Rect> {
+        let geometry = ctx.active_layout_geometry(&self.metadata);
+        let area = geometry.map_or(ctx.area(), |geometry| geometry.content_box);
+        let mut rect = self.content.focused_link_rect(area.width)?;
+        rect.x = rect.x.saturating_add(area.x);
+        rect.y = rect.y.saturating_add(area.y);
+        Some(rect)
+    }
+}
+
 impl View for ParagraphView {
     crate::view::core::events::impl_builtin_event_dispatch!();
 

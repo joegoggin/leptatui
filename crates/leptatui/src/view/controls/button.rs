@@ -193,12 +193,7 @@ impl View for ButtonView {
 
     fn __set_focus_by_index_inner(&mut self, target: usize, index: &mut usize) {
         let focused = *index == target;
-        self.metadata.set_focused(focused);
-        if focused {
-            self.metadata.request_scroll_into_view();
-        } else {
-            self.metadata.clear_scroll_into_view_request();
-        }
+        self.metadata.set_traversal_focus(focused);
         *index = index.saturating_add(1);
     }
 

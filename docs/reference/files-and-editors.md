@@ -162,12 +162,15 @@ fn ProjectsDirButton() -> ViewResult<impl IntoView> {
 ```
 
 Every operation method returns an already-dispatched `FileOperation<T>`, an
-alias for `Action<(), std::io::Result<T>>`. Keep it to observe reactive state,
-call `dispatch(())` to retry the same captured arguments, or ignore it when no
-result is needed.
+alias for `Action<(), std::io::Result<T>>`. Use `status()` to reactively match
+`FileOperationStatus::Pending`, `Complete`, or `Error(message)`. Pending takes
+precedence during a retry. The method returns `None` when there is no pending
+dispatch or retained result. Use `value()` to access the payload or original
+I/O error and `dispatch(())` to retry the same captured arguments.
 
 The API includes path resolution, metadata, deterministic directory listings,
-binary and UTF-8 reads, recursive directory creation, truncating, appending,
+binary and UTF-8 reads, typed JSON reads, recursive directory creation,
+truncating, appending,
 and atomic writes, non-overwriting copy and rename, and file or recursive
 directory deletion. `rename()` supports files, directories, and symbolic links.
 Missing roots remain an error unless `FileSystemOptions::create_root(true)` is

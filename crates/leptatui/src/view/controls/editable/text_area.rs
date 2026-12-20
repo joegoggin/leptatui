@@ -146,12 +146,9 @@ impl View for TextAreaView {
 
     fn __set_focus_by_index_inner(&mut self, target: usize, index: &mut usize) {
         let focused = *index == target;
-        self.model.metadata.set_focused(focused);
+        self.model.metadata.set_traversal_focus(focused);
         if focused {
             self.model.editable_state.set_mode(VimMode::Normal);
-            self.model.metadata.request_scroll_into_view();
-        } else {
-            self.model.metadata.clear_scroll_into_view_request();
         }
         *index = index.saturating_add(1);
     }

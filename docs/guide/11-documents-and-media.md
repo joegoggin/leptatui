@@ -35,12 +35,12 @@ there is currently no equivalent tag for rendering a string.
 For synchronous UTF-8 file loading, use `markdown_file` or
 `markdown_file_with_options`. `markdown_source_with_options` supplies a source
 path identity to in-memory text so relative document links have a base. As an optional experiment, replace `NotePreview`'s final `view!` expression
-with the following to load a path asynchronously. Save a note through the
-file toolbar first so the file exists; restore the in-memory Markdown preview
-before chapter 12:
+with the following to load a path asynchronously. First create
+`notes-data/preview.md` in your project and paste the Markdown sample above
+into it. Restore the in-memory Markdown preview before chapter 12.
 
 ```rust
-view! { <Markdown src="notes-data/note.md" editable=true line_numbers=true /> }
+view! { <Markdown src="notes-data/preview.md" editable=true line_numbers=true /> }
 ```
 
 `editable=true` adds `e` to edit the original source and `r` to reload it.

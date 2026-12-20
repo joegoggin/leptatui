@@ -581,6 +581,9 @@ pub mod __private {
         fn children_mut(&mut self) -> &mut [AnyView] {
             &mut self.children
         }
+        fn __focused_control_span(&self, ctx: &mut crate::RenderCtx<'_, '_>) -> Option<(u32, u32)> {
+            crate::view::containers::layout::render::focused_fragment_span(&self.children, ctx)
+        }
         fn __is_layout_transparent(&self) -> bool {
             true
         }

@@ -152,12 +152,27 @@ pub(crate) fn scroll_span_into_view(
     viewport_height: u16,
     max_scroll_offset: u16,
 ) {
+    metadata.set_scroll_offset(reveal_span_offset(
+        metadata.scroll_offset(),
+        span,
+        viewport_height,
+        max_scroll_offset,
+    ));
+}
+
+/// Computes the scroll offset that would reveal the span during painting.
+pub(crate) fn reveal_span_offset(
+    current: u16,
+    span: VerticalSpan,
+    viewport_height: u16,
+    max_scroll_offset: u16,
+) -> u16 {
     if viewport_height == 0 {
-        return;
+        return current;
     }
 
     let viewport_height = u32::from(viewport_height);
-    let current = u32::from(metadata.scroll_offset().min(max_scroll_offset));
+    let current = u32::from(current.min(max_scroll_offset));
     let viewport_bottom = current.saturating_add(viewport_height);
     let next = if span.top < current {
         span.top
@@ -172,5 +187,5 @@ pub(crate) fn scroll_span_into_view(
     }
     .min(u32::from(max_scroll_offset));
 
-    metadata.set_scroll_offset(u16::try_from(next).unwrap_or(u16::MAX));
+    u16::try_from(next).unwrap_or(u16::MAX)
 }

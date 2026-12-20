@@ -55,26 +55,41 @@ use crate::{
 ///
 /// Returns [`crate::Error::Io`] if child rendering fails.
 pub(crate) fn render_fragment(children: &[AnyView], ctx: &mut RenderCtx<'_, '_>) -> Result<()> {
-    let assigned = ctx.layout_geometry();
-    let mut bounds = None::<ratatui::layout::Rect>;
-    for child in children {
-        let geometry = geometry::child_geometry(child, ctx.area(), assigned.clip, (0, 0), ctx);
-        bounds = Some(bounds.map_or(geometry.border_box, |current| {
-            current.union(geometry.border_box)
-        }));
+    for (child, geometry) in children
+        .iter()
+        .zip(fragment_child_geometries(children, ctx))
+    {
+        ctx.render_structural_child(geometry, child)?;
     }
-    let Some(bounds) = bounds else {
-        return Ok(());
+    Ok(())
+}
+
+fn fragment_child_geometries(
+    children: &[AnyView],
+    ctx: &mut RenderCtx<'_, '_>,
+) -> Vec<crate::LayoutGeometry> {
+    let assigned = ctx.layout_geometry();
+    let boxes = children.iter().map(|child| {
+        geometry::child_geometry(child, ctx.area(), assigned.clip, (0, 0), ctx).border_box
+    });
+    let Some(bounds) = boxes.reduce(|first, second| first.union(second)) else {
+        return Vec::new();
     };
     let offset = (
         i32::from(assigned.border_box.x) - i32::from(bounds.x),
         i32::from(assigned.border_box.y) - i32::from(bounds.y),
     );
-    for child in children {
-        let geometry = geometry::child_geometry(child, ctx.area(), assigned.clip, offset, ctx);
-        ctx.render_structural_child(geometry, child)?;
-    }
-    Ok(())
+    children
+        .iter()
+        .map(|child| geometry::child_geometry(child, ctx.area(), assigned.clip, offset, ctx))
+        .collect()
+}
+
+pub(crate) fn focused_fragment_span(
+    children: &[AnyView],
+    ctx: &mut RenderCtx<'_, '_>,
+) -> Option<(u32, u32)> {
+    focus::focused_fragment_bounds(children, ctx).map(|bounds| (bounds.top, bounds.bottom))
 }
 
 /// Renders a generic container and its children from retained layout geometry.

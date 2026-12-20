@@ -113,12 +113,7 @@ impl RichText {
                 continue;
             }
             let focused = *index == target;
-            link.metadata.set_focused(focused);
-            if focused {
-                link.metadata.request_scroll_into_view();
-            } else {
-                link.metadata.clear_scroll_into_view_request();
-            }
+            link.metadata.set_traversal_focus(focused);
             *index = index.saturating_add(1);
         }
     }
@@ -190,27 +185,33 @@ impl RichText {
     ///
     /// An [`Option`] containing the focused link's half-open vertical span.
     pub(crate) fn focused_link_span(&self, width: u16) -> Option<VerticalSpan> {
+        let bounds = self.focused_link_rect(width)?;
+        Some(VerticalSpan {
+            top: u32::from(bounds.y),
+            bottom: u32::from(bounds.bottom()),
+        })
+    }
+
+    /// Returns the union of the wrapped segments of the requested inline link.
+    pub(crate) fn focused_link_rect(&self, width: u16) -> Option<Rect> {
         if width == 0 {
             return None;
         }
-
         let link = self.links.iter().position(|link| {
             link.metadata.is_focused() && link.metadata.scroll_into_view_requested()
         })?;
-        let segments =
-            linked_visual_segments(&self.text, &self.links, width, RichTextWrapMode::Word);
-        let top = segments
-            .iter()
+        linked_visual_segments(&self.text, &self.links, width, RichTextWrapMode::Word)
+            .into_iter()
             .filter(|segment| segment.link == link)
-            .map(|segment| u32::from(segment.row))
-            .min()?;
-        let bottom = segments
-            .iter()
-            .filter(|segment| segment.link == link)
-            .map(|segment| u32::from(segment.row).saturating_add(1))
-            .max()?;
-
-        Some(VerticalSpan { top, bottom })
+            .map(|segment| {
+                Rect::new(
+                    segment.start,
+                    segment.row,
+                    segment.end.saturating_sub(segment.start),
+                    1,
+                )
+            })
+            .reduce(|bounds, segment| bounds.union(segment))
     }
 
     /// Clears completed embedded-link scroll requests after rendering.

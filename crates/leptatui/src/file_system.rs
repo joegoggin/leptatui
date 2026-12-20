@@ -30,10 +30,45 @@ static TEMPORARY_FILE_COUNTER: AtomicU64 = AtomicU64::new(0);
 /// Observable handle for one already-started filesystem operation.
 ///
 /// The action input is `()` because the filesystem method captures its path
-/// and contents. Retain the handle to observe [`Action::pending`],
+/// and contents. Retain the handle to observe [`FileOperation::status`],
 /// [`Action::value`], or [`Action::version`], or ignore it for fire-and-forget
 /// work. Dispatching `()` retries the same captured operation.
 pub type FileOperation<T> = Action<(), io::Result<T>>;
+
+/// Current lifecycle state of a filesystem operation.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum FileOperationStatus {
+    /// Indicates that the latest dispatch is running.
+    Pending,
+    /// Indicates that the latest dispatch succeeded.
+    Complete,
+    /// Indicates that the latest dispatch failed with the provided message.
+    Error(String),
+}
+
+impl<T: Send + Sync + 'static> Action<(), io::Result<T>> {
+    /// Returns the operation's current lifecycle state reactively.
+    ///
+    /// A pending dispatch takes precedence over a retained result from an
+    /// earlier dispatch. Use [`Self::value`] to access the result itself.
+    ///
+    /// # Returns
+    ///
+    /// An optional [`FileOperationStatus`]. Returns `None` when no dispatch
+    /// is pending and no result is retained.
+    pub fn status(&self) -> Option<FileOperationStatus> {
+        if self.is_pending() {
+            return Some(FileOperationStatus::Pending);
+        }
+
+        use crate::prelude::With as _;
+        self.value().with(|result| match result {
+            Some(Ok(_)) => Some(FileOperationStatus::Complete),
+            Some(Err(error)) => Some(FileOperationStatus::Error(error.to_string())),
+            None => None,
+        })
+    }
+}
 
 /// Configuration used when opening a root-scoped filesystem.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -350,6 +385,45 @@ impl FileSystem {
             let filesystem = filesystem.clone();
             let path = path.clone();
             run_blocking(move || filesystem.read_file_as_string_blocking(&path))
+        })
+    }
+
+    /// Reads a contained JSON file into an owned value.
+    ///
+    /// # Arguments
+    ///
+    /// * `path` — Relative or contained absolute file path to read.
+    ///
+    /// # Returns
+    ///
+    /// An already-started [`FileOperation`] returning the deserialized value.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`io::Error`] if the file cannot be opened or read, and
+    /// [`io::ErrorKind::InvalidData`] if its JSON cannot be deserialized into `T`.
+    ///
+    /// # Panics
+    ///
+    /// Panics if called outside a Tokio runtime.
+    pub fn read_file_as_json<T>(&self, path: impl Into<PathBuf>) -> FileOperation<T>
+    where
+        T: serde::de::DeserializeOwned + Send + Sync + 'static,
+    {
+        let filesystem = self.clone();
+        let path = path.into();
+        start_file_operation(move || {
+            let filesystem = filesystem.clone();
+            let path = path.clone();
+            run_blocking(move || {
+                let resolved = filesystem.resolve_existing(&path, "resolve JSON file")?;
+                let file = fs::File::open(&resolved)
+                    .map_err(|source| path_error(source, "open JSON file", &resolved))?;
+                serde_json::from_reader(io::BufReader::new(file)).map_err(|source| {
+                    let kind = source.io_error_kind().unwrap_or(io::ErrorKind::InvalidData);
+                    path_error(io::Error::new(kind, source), "read JSON file", &resolved)
+                })
+            })
         })
     }
 
@@ -2018,6 +2092,83 @@ mod tests {
                 "ready"
             );
         });
+    }
+
+    /// Verifies JSON read errors and typed results through the reactive operation.
+    ///
+    /// # Example Under Test
+    ///
+    /// ```text
+    /// read_file_as_json::<Vec<String>>("settings.json")
+    /// ```
+    ///
+    /// # Assertions
+    ///
+    /// - Malformed JSON and incompatible values report invalid data.
+    /// - Missing files and paths outside the root retain their filesystem error kinds.
+    /// - Status reports pending, error, completion, and a cleared result.
+    /// - Retrying after replacing invalid JSON returns the decoded value.
+    #[tokio::test(flavor = "current_thread")]
+    async fn read_file_as_json_reports_errors_and_can_retry() {
+        let tree = TestRoot::new("json");
+        let outside = TestRoot::new("json-outside");
+        let file = tree.path().join("settings.json");
+        let outside_file = outside.path().join("settings.json");
+        fs::write(&file, "[").unwrap();
+        fs::write(tree.path().join("wrong.json"), "{}").unwrap();
+        fs::write(&outside_file, "[]").unwrap();
+        let filesystem = use_file_system(tree.path()).unwrap();
+        let owner = Owner::new();
+        let action = owner.with(|| filesystem.read_file_as_json::<Vec<String>>("settings.json"));
+
+        assert_eq!(action.status(), Some(FileOperationStatus::Pending));
+
+        for (operation, kind) in [
+            (action.clone(), io::ErrorKind::InvalidData),
+            (
+                owner.with(|| filesystem.read_file_as_json::<Vec<String>>("wrong.json")),
+                io::ErrorKind::InvalidData,
+            ),
+            (
+                owner.with(|| filesystem.read_file_as_json::<Vec<String>>("missing.json")),
+                io::ErrorKind::NotFound,
+            ),
+            (
+                owner.with(|| filesystem.read_file_as_json::<Vec<String>>(outside_file)),
+                io::ErrorKind::PermissionDenied,
+            ),
+        ] {
+            timeout(Duration::from_secs(2), async {
+                while operation.version().get_untracked() == 0 {
+                    yield_now().await;
+                }
+            })
+            .await
+            .unwrap();
+            let status = operation.status();
+            operation.value().with_untracked(|result| {
+                let error = result.as_ref().unwrap().as_ref().unwrap_err();
+                assert_eq!(error.kind(), kind);
+                assert_eq!(status, Some(FileOperationStatus::Error(error.to_string())));
+            });
+        }
+
+        fs::write(&file, r#"["hello"]"#).unwrap();
+        action.dispatch(());
+        assert_eq!(action.status(), Some(FileOperationStatus::Pending));
+        timeout(Duration::from_secs(2), async {
+            while action.version().get_untracked() < 2 {
+                yield_now().await;
+            }
+        })
+        .await
+        .unwrap();
+        action.value().with_untracked(|result| {
+            assert_eq!(result.as_ref().unwrap().as_ref().unwrap(), &["hello"]);
+        });
+        assert_eq!(action.status(), Some(FileOperationStatus::Complete));
+        action.clear();
+        assert_eq!(action.status(), None);
     }
 
     /// Verifies a retained operation can retry its captured arguments.

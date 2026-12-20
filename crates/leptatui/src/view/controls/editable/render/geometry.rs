@@ -349,7 +349,7 @@ pub(crate) fn focused_control_span_for_editor(
     if !view.metadata.is_focused() || !view.metadata.scroll_into_view_requested() {
         return None;
     }
-    if view.kind == EditableControlKind::Input {
+    if view.kind == EditableControlKind::Input || view.metadata.full_control_reveal_requested() {
         return Some(VerticalSpan {
             top: 0,
             bottom: u32::from(ctx.area().height),

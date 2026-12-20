@@ -206,10 +206,9 @@ fn nested_auto_overflow_conditionally_reserves_a_scrollbar() -> leptatui::app::R
 fn scroll_overflow_always_reserves_and_renders_scrollbar() -> leptatui::app::Result<()> {
     let backend = TestBackend::new(8, 1);
     let mut terminal = Terminal::new(backend)?;
-    let mut view = div([text("1234567")])
-        .with_inline_style(
-            TuiStyle::new().overflow(Axes::new(Overflow::Visible, Overflow::Scroll)),
-        );
+    let mut view = div([text("1234567")]).with_inline_style(
+        TuiStyle::new().overflow(Axes::new(Overflow::Visible, Overflow::Scroll)),
+    );
     let mut render_result = Ok(());
 
     terminal.draw(|frame| {
@@ -635,10 +634,12 @@ fn retained_viewport_and_clip_define_two_axis_scrolling() -> leptatui::app::Resu
 #[test]
 fn reconciliation_retains_two_axis_overflow_metadata() -> leptatui::app::Result<()> {
     let create_view = || {
-        div([text("content").with_inline_style(TuiStyle::new().size(LayoutSize::new(
-            Dimension::from(Length::cells(8.0)),
-            Dimension::from(Length::cells(4.0)),
-        )))])
+        div([
+            text("content").with_inline_style(TuiStyle::new().size(LayoutSize::new(
+                Dimension::from(Length::cells(8.0)),
+                Dimension::from(Length::cells(4.0)),
+            ))),
+        ])
         .with_inline_style(
             TuiStyle::new()
                 .size(LayoutSize::new(
@@ -668,12 +669,12 @@ fn reconciliation_retains_two_axis_overflow_metadata() -> leptatui::app::Result<
     assert_eq!(next_metadata.max_scroll_offsets(), expected_maximum);
     assert_eq!(next_metadata.content_extent(), expected_extent);
 
-    let mut smaller = div([text("fit").with_inline_style(TuiStyle::new().size(
-        LayoutSize::new(
+    let mut smaller = div([
+        text("fit").with_inline_style(TuiStyle::new().size(LayoutSize::new(
             Dimension::from(Length::cells(4.0)),
             Dimension::from(Length::cells(2.0)),
-        ),
-    ))])
+        ))),
+    ])
     .with_inline_style(
         TuiStyle::new()
             .size(LayoutSize::new(
@@ -699,7 +700,7 @@ fn reconciliation_retains_two_axis_overflow_metadata() -> leptatui::app::Result<
 /// # Example Under Test
 ///
 /// ```text
-/// 8x3 flex div([6x2 button("One"), 6x2 button("Two")])
+/// 8x4 flex div([7x3 button("One"), 7x3 button("Two")])
 /// overflow: auto clip
 /// Tab, Tab, render
 /// ```
@@ -712,9 +713,10 @@ fn reconciliation_retains_two_axis_overflow_metadata() -> leptatui::app::Result<
 #[test]
 fn focus_visibility_scrolls_horizontally() -> leptatui::app::Result<()> {
     let button_style = TuiStyle::new()
+        .box_sizing(BoxSizing::BorderBox)
         .size(LayoutSize::new(
-            Dimension::from(Length::cells(6.0)),
-            Dimension::from(Length::cells(2.0)),
+            Dimension::from(Length::cells(7.0)),
+            Dimension::from(Length::cells(3.0)),
         ))
         .flex_shrink(0.0);
     let mut view = div([
@@ -726,11 +728,11 @@ fn focus_visibility_scrolls_horizontally() -> leptatui::app::Result<()> {
             .display(Display::Flex)
             .size(LayoutSize::new(
                 Dimension::from(Length::cells(8.0)),
-                Dimension::from(Length::cells(3.0)),
+                Dimension::from(Length::cells(4.0)),
             ))
             .overflow(Axes::new(Overflow::Auto, Overflow::Clip)),
     );
-    let mut terminal = Terminal::new(TestBackend::new(8, 3))?;
+    let mut terminal = Terminal::new(TestBackend::new(8, 4))?;
 
     view.handle_event(key(KeyCode::Tab))?;
     view.handle_event(key(KeyCode::Tab))?;
@@ -744,7 +746,10 @@ fn focus_visibility_scrolls_horizontally() -> leptatui::app::Result<()> {
             .x
             > 0
     );
-    assert!(rendered_text(&terminal).contains("Two"));
+    let painted = rendered_text(&terminal);
+    for part in ["Two", "┏", "┓", "┗", "┛"] {
+        assert!(painted.contains(part), "{part} missing from:\n{painted}");
+    }
     Ok(())
 }
 

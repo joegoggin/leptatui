@@ -51,8 +51,8 @@ pub use crate::{
     context::{expect_context, provide_context, use_context},
     div,
     file_system::{
-        FileEntry, FileKind, FileMetadata, FileOperation, FileSystem, FileSystemOptions,
-        use_file_system, use_file_system_with_options,
+        FileEntry, FileKind, FileMetadata, FileOperation, FileOperationStatus, FileSystem,
+        FileSystemOptions, use_file_system, use_file_system_with_options,
     },
     form, h1, h2, h3, h4, h5, h6, image, input, keyed, link, list_item, markdown, markdown_file,
     markdown_file_with_options, markdown_source_with_options, markdown_with_options, ordered_list,

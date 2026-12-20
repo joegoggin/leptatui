@@ -166,6 +166,8 @@ The project now contains:
     │   └── root/
     │       ├── component.rs
     │       ├── components/
+    │       │   ├── editor_tools.rs
+    │       │   ├── file_picker.rs
     │       │   ├── file_toolbar.rs
     │       │   ├── mod.rs
     │       │   └── note_heading/
@@ -202,8 +204,7 @@ Run `cargo run` in your application project. Ctrl+Q quits.
 use leptatui::prelude::*;
 
 use crate::draft::Draft;
-use crate::layouts::FileToolbar;
-use crate::layouts::RootLayout;
+use crate::layouts::{EditorTools, FilePicker, FileToolbar, RootLayout};
 use crate::pages::{NotFound, NoteDetails, NoteEditor, NotePreview, RequiredFile};
 
 #[component]
@@ -252,6 +253,8 @@ pub(crate) fn NotesApp() -> impl IntoView {
                     <A href="/required-file">"Read note.md"</A>
                 </Div>
                 <FileToolbar />
+                <FilePicker />
+                <EditorTools />
                 <Routes fallback=NotFound>
                     <Route path="/edit" view=NoteEditor />
                     <Route path="/preview" view=NotePreview />

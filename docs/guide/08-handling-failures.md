@@ -172,7 +172,7 @@ Run `cargo run` and open **Note details**, then **Invalid note**. The latter
 should display the error screen; press `b` to return to the previous page.
 **Read note.md** reads a separate `note.md` in your working directory. If it
 does not exist, this intentionally demonstrates an error with context. This
-file is separate from the `notes-data/note.md` introduced in chapter 10.
+file is separate from the `notes-data/note.json` introduced in chapter 10.
 Keep these routes in subsequent chapters.
 
 ## Complete files for this chapter

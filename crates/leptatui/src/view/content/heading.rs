@@ -291,6 +291,28 @@ fn heading_min_height(content: &RichText, style: TuiStyle, level: u16, width: u1
     line_count_height(semantic_paragraph(content.text(), style).line_count(content_width)).max(1)
 }
 
+impl HeadingView {
+    pub(crate) fn focused_inline_link_rect(
+        &self,
+        ctx: &RenderCtx<'_, '_>,
+    ) -> Option<ratatui::layout::Rect> {
+        let area = ctx
+            .active_layout_geometry(&self.metadata)
+            .map_or(ctx.area(), |geometry| geometry.content_box);
+        let offset = heading_content_offset(self.level.number()).min(area.width);
+        let width = area.width.saturating_sub(offset);
+        let (x, y, width) = if width == 0 {
+            (area.x, area.y.saturating_add(1), area.width)
+        } else {
+            (area.x.saturating_add(offset), area.y, width)
+        };
+        let mut rect = self.content.focused_link_rect(width)?;
+        rect.x = rect.x.saturating_add(x);
+        rect.y = rect.y.saturating_add(y);
+        Some(rect)
+    }
+}
+
 impl View for HeadingView {
     crate::view::core::events::impl_builtin_event_dispatch!();
 

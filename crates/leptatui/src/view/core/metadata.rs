@@ -281,6 +281,13 @@ impl ViewType {
     }
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum ScrollReveal {
+    None,
+    Control,
+    Target,
+}
+
 /// Selector metadata stored with styleable render-tree views.
 #[derive(Clone, Debug)]
 pub struct StyleMetadata {
@@ -297,7 +304,7 @@ pub struct StyleMetadata {
     visual: Cell<bool>,
     /// Current visited pseudo-class state.
     visited: Cell<bool>,
-    scroll_into_view_requested: Cell<bool>,
+    scroll_into_view_requested: Cell<ScrollReveal>,
     /// Pending request to align this view with an overflowing parent's top.
     scroll_to_anchor_requested: Cell<bool>,
     scroll_to_top_key_pending: Cell<bool>,
@@ -337,7 +344,7 @@ impl StyleMetadata {
             insert: Cell::new(false),
             visual: Cell::new(false),
             visited: Cell::new(false),
-            scroll_into_view_requested: Cell::new(false),
+            scroll_into_view_requested: Cell::new(ScrollReveal::None),
             scroll_to_anchor_requested: Cell::new(false),
             scroll_to_top_key_pending: Cell::new(false),
             scroll_offsets: Cell::new(Axes::all(0)),
@@ -476,7 +483,7 @@ impl StyleMetadata {
 
     /// Returns whether this view requested focus visibility scrolling.
     pub(crate) fn scroll_into_view_requested(&self) -> bool {
-        self.scroll_into_view_requested.get()
+        self.scroll_into_view_requested.get() != ScrollReveal::None
     }
 
     /// Returns the current vertical scroll offset.
@@ -654,14 +661,31 @@ impl StyleMetadata {
         self.content_extent.set(previous.content_extent.get());
     }
 
+    /// Assigns focus and requests a reveal for keyboard traversal.
+    pub(crate) fn set_traversal_focus(&mut self, focused: bool) {
+        self.set_focused(focused);
+        let request = if focused && super::events::tab_focus_in_progress() {
+            ScrollReveal::Control
+        } else {
+            ScrollReveal::None
+        };
+        self.scroll_into_view_requested.set(request);
+    }
+
+    pub(crate) fn full_control_reveal_requested(&self) -> bool {
+        self.scroll_into_view_requested.get() == ScrollReveal::Control
+    }
+
     /// Requests that this view be scrolled into visible overflow bounds.
     pub(crate) fn request_scroll_into_view(&self) {
-        self.scroll_into_view_requested.set(true);
+        if !self.full_control_reveal_requested() {
+            self.scroll_into_view_requested.set(ScrollReveal::Target);
+        }
     }
 
     /// Clears a pending focus visibility scroll request.
     pub(crate) fn clear_scroll_into_view_request(&self) {
-        self.scroll_into_view_requested.set(false);
+        self.scroll_into_view_requested.set(ScrollReveal::None);
     }
 
     /// Requests that this view be aligned to the top of an overflowing parent.
