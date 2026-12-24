@@ -3,21 +3,9 @@
 use pulldown_cmark::{Event, LinkType, Tag, TagEnd};
 use ratatui::style::{Modifier, Style};
 
-use crate::{AnyView, IntoView, RichText, paragraph};
+use crate::RichText;
 
 use super::{inline::InlineText, navigation::MarkdownParseContext};
-
-/// Converts accumulated direct inline content into a semantic paragraph.
-///
-/// # Arguments
-///
-/// * `inline` — Accumulated inline content to consume when it is non-empty.
-/// * `views` — Semantic view collection that receives the generated paragraph.
-pub(super) fn flush_inline_paragraph(inline: &mut InlineText, views: &mut Vec<AnyView>) {
-    if inline.has_content() {
-        views.push(paragraph(std::mem::take(inline).into_rich_text()).into_view());
-    }
-}
 
 /// Collects styled inline content through a matching closing tag.
 ///
@@ -67,7 +55,8 @@ pub(super) fn parse_inline_event<'a>(
         Event::Code(text) => {
             content.push_text_for_link(&text, style.add_modifier(Modifier::REVERSED), active_link)
         }
-        Event::SoftBreak | Event::HardBreak => content.push_break(),
+        Event::SoftBreak => content.push_text_for_link(" ", style, active_link),
+        Event::HardBreak => content.push_break(),
         Event::Start(Tag::Emphasis) => parse_inline_events(
             events,
             TagEnd::Emphasis,

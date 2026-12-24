@@ -39,6 +39,7 @@ impl Element {
                         "view! src attribute is only supported on Image or Markdown",
                     ));
                 }
+                "source" if supported => AttrKind::MarkdownSource,
                 "href" if supported => AttrKind::Href,
                 "href" => {
                     return Err(Error::new_spanned(
@@ -159,7 +160,7 @@ impl Element {
                             "unsupported view! attribute; expected class, id, style, value, or label"
                         }
                         "Markdown" => {
-                            "unsupported view! attribute; expected class, id, style, src, line_numbers, or editable"
+                            "unsupported view! attribute; expected class, id, style, src, source, line_numbers, or editable"
                         }
                         "OrderedList" => {
                             "unsupported view! attribute; expected class, id, style, or start"
@@ -278,6 +279,7 @@ impl Element {
                     | AttrKind::OnInput
                     | AttrKind::Href
                     | AttrKind::MarkdownSrc
+                    | AttrKind::MarkdownSource
                     | AttrKind::Editable
             ) || (self.name == "Markdown" && *kind == AttrKind::LineNumbers);
             let reactive = track && !attr.value.is_literal() && !setup_only;
@@ -334,7 +336,7 @@ impl Element {
                     quote! { (#target).__value(#value, __leptatui_initial) }
                 }
                 AttrKind::ProgressValue => target,
-                AttrKind::MarkdownSrc => target,
+                AttrKind::MarkdownSrc | AttrKind::MarkdownSource => target,
                 AttrKind::Href => target,
                 AttrKind::Placeholder => quote! { (#target).placeholder(#value) },
                 AttrKind::Alt => quote! { (#target).alt(#value) },
@@ -382,6 +384,7 @@ impl Element {
                     | AttrKind::ImageSource
                     | AttrKind::ProgressValue
                     | AttrKind::MarkdownSrc
+                    | AttrKind::MarkdownSource
                     | AttrKind::Href
                     | AttrKind::Style
                     | AttrKind::Start

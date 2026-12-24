@@ -4,7 +4,11 @@ use pulldown_cmark::{Event, Tag, TagEnd};
 
 use crate::{AnyView, IntoView, list_item, ordered_list, unordered_list};
 
-use super::{MarkdownOptions, block::parse_blocks, navigation::MarkdownParseContext};
+use super::{
+    MarkdownOptions,
+    block::{MarkdownEvents, blank_rows, parse_blocks},
+    navigation::MarkdownParseContext,
+};
 
 /// Parses a CommonMark ordered or unordered list.
 ///
@@ -12,14 +16,16 @@ use super::{MarkdownOptions, block::parse_blocks, navigation::MarkdownParseConte
 ///
 /// * `events` — CommonMark event stream positioned after the list opening tag.
 /// * `start` — First ordered marker, or [`None`] for an unordered list.
+/// * `quote_depth` — Number of enclosing block quote prefixes in the source.
 /// * `options` — Code-block presentation defaults for nested list content.
 ///
 /// # Returns
 ///
 /// A semantic ordered or unordered list retaining item order and nesting.
 pub(super) fn parse_list<'a>(
-    events: &mut impl Iterator<Item = Event<'a>>,
+    events: &mut MarkdownEvents<'a>,
     start: Option<u64>,
+    quote_depth: usize,
     options: MarkdownOptions,
     context: &mut MarkdownParseContext<'_>,
 ) -> AnyView {
@@ -28,12 +34,14 @@ pub(super) fn parse_list<'a>(
     while let Some(event) = events.next() {
         match event {
             Event::Start(Tag::Item) => {
-                items.push(list_item(parse_blocks(
-                    events,
-                    Some(TagEnd::Item),
-                    options,
-                    context,
-                )));
+                let range = events.range.clone();
+                let mut children =
+                    parse_blocks(events, Some(TagEnd::Item), quote_depth, options, context);
+                if let Some((Event::Start(Tag::Item), next)) = events.peek() {
+                    let next = next.start;
+                    children.extend(blank_rows(events.source, range, next, quote_depth));
+                }
+                items.push(list_item(children));
             }
             Event::End(TagEnd::List(_)) => break,
             _ => {}

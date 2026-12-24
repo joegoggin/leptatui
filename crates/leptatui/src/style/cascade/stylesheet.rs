@@ -224,9 +224,7 @@ impl Stylesheet {
         theme: &ThemeVariables,
     ) -> TuiStyle {
         let mut resolved = StyleDeclarations::from(inherited);
-        resolved.overlay_normal(&StyleDeclarations::from(
-            metadata.view_type().default_style(),
-        ));
+        resolved.overlay_normal(&StyleDeclarations::from(metadata.default_style()));
         resolved.overlay_normal(&StyleDeclarations::from(
             metadata.view_type().default_state_style(
                 metadata.is_focused(),

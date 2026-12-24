@@ -6,6 +6,7 @@ edition.workspace = true
 [dependencies]
 anyhow = "1.0.102"
 any_spawner = { version = "0.3.0", features = ["tokio"] }
+cosmic-text = "0.14"
 crossterm = "0.29.0"
 directories = "6.0.0"
 futures-util = { version = "0.3.32", default-features = false, features = ["std"] }

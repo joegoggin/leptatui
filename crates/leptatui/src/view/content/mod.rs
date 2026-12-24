@@ -9,5 +9,7 @@
 
 pub(crate) mod code_block;
 pub(crate) mod heading;
+mod heading_graphics;
+pub(crate) mod heading_run;
 pub(crate) mod paragraph;
 pub(crate) mod text;

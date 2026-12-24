@@ -73,7 +73,7 @@ impl Element {
         )
     }
 
-    /// Expands an asynchronously loaded path-backed Markdown element.
+    /// Expands an in-memory or asynchronously loaded Markdown element.
     ///
     /// # Returns
     ///
@@ -81,11 +81,24 @@ impl Element {
     ///
     /// # Errors
     ///
-    /// Returns [`syn::Error`] if children are present, `src` is missing,
+    /// Returns [`syn::Error`] if children are present, the input is missing or ambiguous,
     /// attributes are duplicated, or Markdown options are invalid.
     pub(super) fn expand_markdown(&self) -> Result<TokenStream> {
-        let (attrs, source) =
-            self.validate_required_attr_element("Markdown", AttrKind::MarkdownSrc, "src")?;
+        let in_memory = self.attrs.iter().any(|attr| attr.name == "source");
+        let (kind, name) = if in_memory {
+            (AttrKind::MarkdownSource, "source")
+        } else {
+            (AttrKind::MarkdownSrc, "src")
+        };
+        let (attrs, source) = self.validate_required_attr_element("Markdown", kind, name)?;
+        if let Some(conflict) = attrs.iter().find(|attr| {
+            in_memory && matches!(attr.kind, AttrKind::MarkdownSrc | AttrKind::Editable)
+        }) {
+            return Err(Error::new_spanned(
+                &conflict.attr.name,
+                "Markdown source cannot be combined with src or editable",
+            ));
+        }
         let leptatui = crate::crate_path::leptatui();
         let mut options = quote! { #leptatui::MarkdownOptions::default() };
         let editable = attrs
@@ -102,6 +115,31 @@ impl Element {
         {
             let value = line_numbers.attr.value.to_tokens();
             options = quote! { (#options).line_numbers(#value) };
+        }
+
+        if in_memory {
+            let expressions = attrs
+                .iter()
+                .filter(|attr| {
+                    matches!(attr.kind, AttrKind::MarkdownSource | AttrKind::LineNumbers)
+                })
+                .map(|attr| syn::parse2::<syn::Expr>(attr.attr.value.to_tokens()))
+                .collect::<Result<Vec<_>>>()?;
+            let source_expr = syn::parse2::<syn::Expr>(source.clone())?;
+            let source = if matches!(source_expr, syn::Expr::Path(_)) {
+                quote! { (#source).clone() }
+            } else {
+                source
+            };
+            let captures = crate::view::captures::capture_values(&expressions);
+            let view = quote! {{
+                #captures
+                #leptatui::dynamic(move || #leptatui::markdown_with_options(
+                    #leptatui::__private::__read_string(#source),
+                    #options,
+                ))
+            }};
+            return self.expand_attrs(view, &attrs);
         }
 
         let loader = quote! {

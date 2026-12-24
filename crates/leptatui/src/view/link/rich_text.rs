@@ -59,6 +59,11 @@ impl RichText {
         Self { text, links }
     }
 
+    /// Returns whether the text contains any link ranges.
+    pub(crate) fn has_links(&self) -> bool {
+        !self.links.is_empty()
+    }
+
     /// Returns the number of actionable links embedded in this text.
     ///
     /// # Returns

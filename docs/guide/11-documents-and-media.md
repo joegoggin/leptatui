@@ -7,14 +7,11 @@ and code blocks as you would see them in a Markdown reader.
 
 ## Preview Markdown
 
-In `NotePreview` in `src/pages/preview/page.rs`, replace the paragraph displaying the body with a tracked
-Markdown rendering helper inside `view!`:
+In `NotePreview` in `src/pages/preview/page.rs`, replace the paragraph
+displaying the body with a `Markdown` tag inside `view!`:
 
 ```rust
-{move || markdown_with_options(
-    body.get(),
-    MarkdownOptions::default().line_numbers(true),
-)}
+<Markdown source={body.get()} line_numbers=true />
 ```
 
 Run `cargo run` and enter this sample in the body. Tab to Preview and press Enter.
@@ -27,10 +24,10 @@ let count = 1;
 ```
 ````
 
-You should see semantic headings and highlighted source. This
-renders the draft in memory; it does not read or write a file. The `Markdown`
-tag loads files, so this in-memory preview needs `markdown_with_options`;
-there is currently no equivalent tag for rendering a string.
+You should see a heading and highlighted source. Graphics-capable terminals
+display Markdown headings at different font sizes. The `source` prop
+renders the draft in memory and tracks changes to the body signal. The
+`line_numbers` prop enables line numbers in code blocks.
 
 For synchronous UTF-8 file loading, use `markdown_file` or
 `markdown_file_with_options`. `markdown_source_with_options` supplies a source
@@ -51,8 +48,7 @@ error screen.
 File-backed Markdown links to `.md`/`.markdown` documents open in the reader;
 fragments scroll to heading anchors. Shift+H/L navigates cached page history.
 URLs and other files use the system handler. Standalone links and in-memory
-Markdown also use external opening behavior. Markdown images become descriptive
-text without fetching their targets. CommonMark plus tables is supported;
+Markdown also use external opening behavior. CommonMark plus tables is supported;
 optional GFM extensions remain deferred.
 
 ## Optional: Build documents directly
@@ -107,9 +103,11 @@ system-opened file. Links participate in normal focus and activation and match
 
 For a local image, supply your own `photo.png` in the notes project's working
 directory and insert `<Image src="photo.png" alt="A photo" />`. The core app
-does not require an image asset. `ImageSource` represents its path-backed source. Supported terminals render graphics; other
-terminals display deterministic fallback text. This differs from an image
-inside Markdown, which always uses descriptive text.
+does not require an image asset. `ImageSource` represents its path-backed source.
+You can also put `![A photo](photo.png)` in a paragraph of its own in the
+Markdown draft. Supported terminals render the local image as graphics. Other
+terminals show its description, as do remote images and images inside
+sentences or table cells.
 
 Use `<ProgressBar value=0.5 label="Saving" />` to show progress. Values clamp to
 `0.0..=1.0`; use `value=progress.get()` to track a progress signal automatically.
@@ -138,10 +136,7 @@ pub(crate) fn NotePreview() -> impl IntoView {
     view! {
         <Div>
             <H2>{title}</H2>
-            {move || markdown_with_options(
-                body.get(),
-                MarkdownOptions::default().line_numbers(true),
-            )}
+            <Markdown source={body.get()} line_numbers=true />
         </Div>
     }
 }

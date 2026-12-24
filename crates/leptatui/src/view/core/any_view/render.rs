@@ -10,7 +10,7 @@ use crate::{
     view::{
         ImageView,
         core::{layout::render_with_layout, measurement::AvailableSpace, render::resolve_style},
-        media::image::{ImageSource, image_render_area},
+        media::image::ImageSource,
     },
 };
 
@@ -85,13 +85,21 @@ impl AnyView {
         target_area: Rect,
         ctx: &mut RenderCtx<'_, '_>,
     ) -> Result<bool> {
+        if let Some(heading) = self.downcast_ref::<crate::HeadingView>() {
+            return Ok(heading.render_graphics(
+                ctx.layout_geometry().content_box,
+                ratatui::layout::Position::new(source_x, source_y),
+                target_area,
+                ctx,
+            ));
+        }
         let Some(image) = self.downcast_ref::<ImageView>() else {
             return Ok(false);
         };
 
         let style = resolve_style(&image.metadata, ctx);
         let geometry = ctx.layout_geometry();
-        let full_image_area = image_render_area(geometry.content_box, style.image_size);
+        let full_image_area = image.render_area(geometry.content_box, style.image_size, ctx);
         let source_right = source_x.saturating_add(target_area.width);
         let source_bottom = source_y.saturating_add(target_area.height);
         if source_x >= full_image_area.right()

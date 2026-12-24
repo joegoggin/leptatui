@@ -16,6 +16,56 @@ use crate::terminal_image::{
 use super::RenderCtx;
 
 impl RenderCtx<'_, '_> {
+    /// Returns the active terminal graphics cell size when available.
+    pub(crate) fn image_cell_pixels(&self) -> Option<(u16, u16)> {
+        self.target
+            .supports_terminal_images()
+            .then(|| self.terminal_images.cell_pixels())
+            .flatten()
+    }
+
+    /// Returns cell metrics for headings painted on the frame or in a clip buffer.
+    ///
+    /// # Returns
+    ///
+    /// An optional pair of cell width and height in pixels.
+    pub(crate) fn heading_cell_pixels(&self) -> Option<(u16, u16)> {
+        self.terminal_images.cell_pixels()
+    }
+
+    /// Returns the active terminal's discovered font preferences.
+    pub(crate) fn terminal_font(
+        &self,
+    ) -> Option<&std::sync::Arc<crate::terminal_image::TerminalFont>> {
+        self.terminal_images.font()
+    }
+
+    /// Returns the saved terminal colors available to graphical headings.
+    pub(crate) fn terminal_palette(
+        &self,
+    ) -> Option<&std::sync::Arc<crate::terminal_image::TerminalPalette>> {
+        self.terminal_images.palette()
+    }
+
+    /// Paints a clipped slice of an in-memory heading raster.
+    pub(crate) fn render_heading_raster(
+        &mut self,
+        image: &std::sync::Arc<image::DynamicImage>,
+        size: Size,
+        source: ratatui::layout::Position,
+        area: Rect,
+    ) -> bool {
+        let Some((local, _)) = self.hit_mapper.map_with_local_clip(area) else {
+            return true;
+        };
+        let source = ratatui::layout::Position::new(
+            source.x.saturating_add(local.x - area.x),
+            source.y.saturating_add(local.y - area.y),
+        );
+        self.terminal_images
+            .render_raster(image, size, source, local, self.target.buffer_mut())
+    }
+
     /// Renders a path-backed terminal image or deterministic fallback text.
     #[allow(dead_code)]
     pub(crate) fn render_terminal_image_path(

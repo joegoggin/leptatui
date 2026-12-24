@@ -313,10 +313,89 @@ impl HeadingView {
     }
 }
 
+impl HeadingView {
+    /// Retrieves the scalable heading raster for the current content width.
+    pub(super) fn graphics(
+        &self,
+        width: u16,
+        ctx: &RenderCtx<'_, '_>,
+    ) -> Option<std::sync::Arc<super::heading_graphics::HeadingRaster>> {
+        if self.content.has_links() {
+            return None;
+        }
+        let cell = ctx.heading_cell_pixels()?;
+        let style = resolve_style(&self.metadata, ctx).to_ratatui_style();
+        super::heading_graphics::raster(
+            self.content.text(),
+            style,
+            self.level.number(),
+            width,
+            cell,
+            ctx.terminal_font(),
+            ctx.terminal_palette(),
+        )
+    }
+
+    /// Paints a heading image into the visible part of its assigned content box.
+    pub(crate) fn render_graphics(
+        &self,
+        content: Rect,
+        source: ratatui::layout::Position,
+        destination: Rect,
+        ctx: &mut RenderCtx<'_, '_>,
+    ) -> bool {
+        let Some(raster) = self.graphics(content.width, ctx) else {
+            return false;
+        };
+        let image = Rect::new(
+            content.x,
+            content.y,
+            raster.size.width,
+            raster.size.height.min(content.height),
+        );
+        let visible = image.intersection(Rect::new(
+            source.x,
+            source.y,
+            destination.width,
+            destination.height,
+        ));
+        if visible.is_empty() {
+            self.metadata.clear_scroll_to_anchor_request();
+            return true;
+        }
+        let area = Rect::new(
+            destination.x + (visible.x - source.x),
+            destination.y + (visible.y - source.y),
+            visible.width,
+            visible.height,
+        );
+        let rendered = ctx.render_heading_raster(
+            &raster.image,
+            raster.size,
+            ratatui::layout::Position::new(visible.x - image.x, visible.y - image.y),
+            area,
+        );
+        if rendered {
+            self.metadata.clear_scroll_to_anchor_request();
+        }
+        rendered
+    }
+}
+
 impl View for HeadingView {
     crate::view::core::events::impl_builtin_event_dispatch!();
 
     fn render(&self, ctx: &mut RenderCtx<'_, '_>) -> Result<()> {
+        let geometry = ctx.active_layout_geometry(&self.metadata);
+        let area = geometry.map_or(ctx.area(), |geometry| geometry.content_box);
+        if self.graphics(area.width, ctx).is_some() {
+            let style = resolve_style(&self.metadata, ctx);
+            let border = geometry.map_or(area, |geometry| geometry.border_box);
+            ctx.with_area(border, |ctx| ctx.render_widget(style.to_block()));
+            if self.render_graphics(area, area.as_position(), area, ctx) {
+                return Ok(());
+            }
+        }
         render_heading(&self.content, &self.metadata, self.level.number(), ctx);
         self.metadata.clear_scroll_to_anchor_request();
         Ok(())
@@ -328,6 +407,18 @@ impl View for HeadingView {
         available_space: LayoutSize<AvailableSpace>,
         ctx: &mut RenderCtx<'_, '_>,
     ) -> LayoutSize<f32> {
+        if let Some(width) = known_dimensions
+            .width
+            .or_else(|| available_space.width.definite())
+            && let Some(raster) = self.graphics(cells_to_u16(width), ctx)
+        {
+            return LayoutSize::new(
+                width,
+                known_dimensions
+                    .height
+                    .unwrap_or(f32::from(raster.size.height)),
+            );
+        }
         let style = resolve_style(&self.metadata, ctx);
         let marker_width = heading_content_offset(self.level.number());
         let (min_content, max_content) = rich_text_intrinsic_widths(self.content.text());

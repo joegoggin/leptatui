@@ -1,6 +1,6 @@
 //! Markdown code-block and heading conversion.
 
-use crate::{AnyView, IntoView, RichText, code_block, h1, h2, h3, h4, h5, h6};
+use crate::{AnyView, IntoView, RichText, TuiSpacing, code_block, h1, h2, h3, h4, h5, h6};
 use pulldown_cmark::{CodeBlockKind, Event, HeadingLevel, TagEnd};
 
 use super::MarkdownOptions;
@@ -40,7 +40,9 @@ pub(super) fn parse_code_block<'a>(
         CodeBlockKind::Indented => None,
         CodeBlockKind::Fenced(info) => info.split_whitespace().next().map(str::to_owned),
     };
-    let view = code_block(source).line_numbers(options.line_numbers);
+    let mut view = code_block(source).line_numbers(options.line_numbers);
+    view.metadata
+        .set_default_padding(TuiSpacing::new(2, 2, 1, 1));
     match language {
         Some(language) => view.language(language),
         None => view,

@@ -35,7 +35,7 @@ use std::path::{Component, Path, PathBuf};
 
 use crossterm::event::{KeyCode, KeyEventKind, KeyModifiers};
 use leptos::prelude::{Effect, Get, GetUntracked, RwSignal, Set, WithUntracked};
-use pulldown_cmark::{Options, Parser};
+use pulldown_cmark::Options;
 
 use crate::{
     AnyView, EditorStatus, IntoView, KeyControl, ViewError, div, dynamic,
@@ -71,7 +71,8 @@ impl MarkdownOptions {
 
 /// Converts CommonMark source into a scrollable semantic document view.
 ///
-/// Uses [`MarkdownOptions::default`] and performs no filesystem access.
+/// Uses [`MarkdownOptions::default`]. Standalone local images are resolved
+/// relative to the working directory.
 ///
 /// # Examples
 ///
@@ -96,7 +97,7 @@ pub fn markdown(source: impl AsRef<str>) -> AnyView {
 
 /// Converts CommonMark source with explicit presentation options.
 ///
-/// Parsing is infallible and performs no filesystem access.
+/// Parsing is infallible. Unavailable local images render descriptive text.
 ///
 /// # Examples
 ///
@@ -144,9 +145,9 @@ fn markdown_with_options_and_source(
     link_base: &Path,
     source_path: Option<&Path>,
 ) -> AnyView {
-    let mut parser = Parser::new_ext(source, Options::ENABLE_TABLES);
+    let mut parser = block::MarkdownEvents::new(source, Options::ENABLE_TABLES);
     let mut context = MarkdownParseContext::new(link_base, source_path);
-    div(parse_blocks(&mut parser, None, options, &mut context)).into_view()
+    div(parse_blocks(&mut parser, None, 0, options, &mut context)).into_view()
 }
 
 /// Loads a UTF-8 Markdown file into a navigable semantic document view.

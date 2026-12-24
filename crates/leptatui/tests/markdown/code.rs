@@ -17,12 +17,19 @@
 fn markdown_code_fixture_builds_semantic_views() {
     let actual = markdown(CODE_FIXTURE);
     let expected = div(separated_blocks([
-        code_block("fn main() {\n    println!(\"界\");\n}\n").language("rust"),
-        code_block("let value = true;\n").language("rs"),
-        code_block("plain\n").language("unknown-language"),
-        code_block(""),
-        code_block("indented 界\n"),
-        code_block("abcdefghijklmnopqrstuvwxyz界\n").language("text"),
+        padded_code_block("fn main() {\n    println!(\"界\");\n}\n").language("rust"),
+        padded_code_block("let value = true;\n").language("rs"),
+        padded_code_block("plain\n").language("unknown-language"),
+        padded_code_block(""),
+        padded_code_block("indented 界\n"),
+        padded_code_block("abcdefghijklmnopqrstuvwxyz界\n").language("text"),
     ]));
     assert_views_render_equally(&actual, &expected);
+}
+
+
+/// Builds the equivalent standalone code block for visual comparison.
+fn padded_code_block(source: &str) -> leptatui::CodeBlockView {
+    use leptatui::TuiSpacing;
+    code_block(source).with_inline_style(TuiStyle::new().padding(TuiSpacing::new(2, 2, 1, 1)))
 }

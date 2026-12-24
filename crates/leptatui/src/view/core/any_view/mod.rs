@@ -353,6 +353,7 @@ impl PartialEq for AnyView {
         compare_type!(BlockView);
         compare_type!(TextView);
         compare_type!(HeadingView);
+        compare_type!(crate::view::content::heading_run::HeadingRun);
         compare_type!(ParagraphView);
         compare_type!(CodeBlockView);
         compare_type!(ListView);

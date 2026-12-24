@@ -24,7 +24,7 @@ fn markdown_preserves_fallback_source_order() {
     assert_eq!(
         markdown(source),
         div(separate_blocks(views![
-            h1("Start"),
+            crate::markdown::code::heading(pulldown_cmark::HeadingLevel::H1, "Start".into()),
             thematic_break(),
             paragraph("Image: middle (middle.png)"),
             paragraph(Text::from(vec![Line::raw("<end>"), Line::default()])),
@@ -58,10 +58,10 @@ fn markdown_preserves_source_order() {
     assert_eq!(
         markdown(source),
         div(separate_blocks(views![
-            h1("開始"),
+            crate::markdown::code::heading(pulldown_cmark::HeadingLevel::H1, "開始".into()),
             paragraph("Before."),
             unordered_list([list_item([paragraph("中")])]),
-            h2("終了"),
+            crate::markdown::code::heading(pulldown_cmark::HeadingLevel::H2, "終了".into()),
         ])),
     );
 }

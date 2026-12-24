@@ -27,6 +27,8 @@ use super::{
 pub(crate) struct TerminalImageSupport {
     inner: TerminalImageSupportInner,
     cache: Arc<Mutex<TerminalImageCache>>,
+    font: Option<Arc<super::TerminalFont>>,
+    palette: Option<Arc<super::TerminalPalette>>,
 }
 
 /// Concrete terminal image support state.
@@ -76,6 +78,60 @@ impl fmt::Debug for TerminalImageSupport {
 }
 
 impl TerminalImageSupport {
+    /// Creates a Kitty graphics backend with fixed metrics for rendering tests.
+    #[cfg(test)]
+    pub(crate) fn test_kitty() -> Self {
+        use ratatui_image::picker::{Picker, ProtocolType};
+        let mut picker = Picker::halfblocks();
+        picker.set_protocol_type(ProtocolType::Kitty);
+        Self::with_inner(TerminalImageSupportInner::Protocol(picker))
+    }
+
+    /// Returns the pixel dimensions of a cell on a graphics-capable terminal.
+    pub(crate) fn cell_pixels(&self) -> Option<(u16, u16)> {
+        match &self.inner {
+            TerminalImageSupportInner::Protocol(picker) => {
+                let size = picker.font_size();
+                Some((size.width, size.height))
+            }
+            TerminalImageSupportInner::Unavailable => None,
+        }
+    }
+
+    /// Paints a clipped portion of an encoded in-memory raster.
+    pub(crate) fn render_raster(
+        &self,
+        image: &Arc<image::DynamicImage>,
+        size: Size,
+        source: Position,
+        area: Rect,
+        buffer: &mut Buffer,
+    ) -> bool {
+        let TerminalImageSupportInner::Protocol(picker) = &self.inner else {
+            return false;
+        };
+        let Ok(mut cache) = self.cache.lock() else {
+            return false;
+        };
+        let Some(protocol) = cache.raster_protocol(picker, image, size) else {
+            return false;
+        };
+        let x = -i16::try_from(source.x).unwrap_or(i16::MAX);
+        let y = -i16::try_from(source.y).unwrap_or(i16::MAX);
+        SlicedImage::new(protocol, SignedPosition::from((x, y))).render(area, buffer);
+        true
+    }
+
+    /// Returns the font preferences discovered at terminal startup.
+    pub(crate) fn font(&self) -> Option<&Arc<super::TerminalFont>> {
+        self.font.as_ref()
+    }
+
+    /// Returns the saved terminal palette used by graphical text.
+    pub(crate) fn palette(&self) -> Option<&Arc<super::TerminalPalette>> {
+        self.palette.as_ref()
+    }
+
     /// Detects terminal image support from stdio.
     ///
     /// # Returns
@@ -101,6 +157,8 @@ impl TerminalImageSupport {
         Self {
             inner,
             cache: Arc::new(Mutex::new(TerminalImageCache::default())),
+            font: None,
+            palette: None,
         }
     }
 
@@ -236,7 +294,13 @@ fn query_stdio() -> TerminalImageSupport {
 
     match picker.protocol_type() {
         ProtocolType::Sixel | ProtocolType::Kitty | ProtocolType::Iterm2 => {
-            TerminalImageSupport::with_inner(TerminalImageSupportInner::Protocol(picker))
+            let mut support =
+                TerminalImageSupport::with_inner(TerminalImageSupportInner::Protocol(picker));
+            if let Some(config) = super::terminal_font::ghostty_config() {
+                support.font = Some(Arc::new(super::TerminalFont::parse(&config)));
+                support.palette = Some(Arc::new(super::TerminalPalette::parse(&config)));
+            }
+            support
         }
         ProtocolType::Halfblocks => TerminalImageSupport::unavailable(),
     }

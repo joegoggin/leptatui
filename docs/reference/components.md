@@ -200,19 +200,18 @@ in the v1 API.
 
 ## Markdown Readers
 
-Use `markdown` for default in-memory conversion or `markdown_with_options` to
-configure every parsed code block:
+Use the `source` prop to render in-memory CommonMark. The tag tracks reactive
+reads in `source` and `line_numbers`. Line numbers default to `false`.
 
 ```rust
 use leptatui::prelude::*;
 
 let source = "# Guide\n\n```rust\nfn main() {}\n```";
-let default_document = markdown(source);
-let highlighted_document = markdown_with_options(
-    source,
-    MarkdownOptions::default().line_numbers(true),
-);
+let document = view! { <Markdown source=source line_numbers=true /> };
 ```
+
+Use one of `source` or `src`. The `editable` prop is available with `src`.
+The `markdown` and `markdown_with_options` helpers also render in-memory text.
 
 For synchronous UTF-8 path loading, use `markdown_file` or
 `markdown_file_with_options`. The path-backed `Markdown` tag instead loads
@@ -240,15 +239,27 @@ use the same standard error screen as the initial asynchronous read. If a view
 contains multiple editable Markdown elements, normal view-tree traversal gives
 the first eligible element the shortcut.
 
-Markdown readers use the same semantic defaults as their underlying elements:
-cyan-to-gray heading levels, white paragraphs, cyan ordered lists and table
-headers, green unordered lists, terminal-native syntax on dark-gray code blocks,
-blue Markdown links, and white-on-dark-gray focused links and anchors. Visited
-Markdown links are magenta and underlined; active route anchors are light cyan
-and bold. The same palette applies to
-standalone tags such as `<H1>`,
-`<Paragraph>`, `<CodeBlock>`, and `<A>`. Authored stylesheet rules and inline
-styles override these defaults through the normal cascade.
+Markdown preserves blank source lines between blocks as empty terminal rows.
+Headings on adjacent source lines use compact spacing.
+Headings and paragraphs share the default white foreground. Ordered
+lists and table headers are cyan, unordered lists are green, and code blocks
+use terminal-native syntax on dark gray. Markdown code blocks default to one
+row of vertical padding and two columns of horizontal padding. Markdown links are blue and use white
+on dark gray when focused. Visited Markdown links are magenta and underlined.
+Active route anchors are light cyan and bold. Authored stylesheet rules and
+inline styles override these defaults through the normal cascade.
+
+On graphics-capable terminals, standalone and Markdown headings use
+progressively smaller glyphs from H1 to H6. Consecutive graphical Markdown
+headings use an even gap between
+the visible glyphs, with one terminal row added for each blank source line. Body text and code keep the terminal font size.
+Leptatui reads local Ghostty font and theme settings at startup, including
+inside tmux. Graphical headings use the saved terminal palette.
+Restart Leptatui after changing the saved configuration. Per-window overrides
+may differ from the saved font. When discovery or font lookup fails, enlarged
+headings use the system sans-serif font.
+Headings with links and headings on terminals without graphics or usable
+system fonts use ordinary terminal text.
 
 The compatibility promise is CommonMark plus tables. Optional GFM task lists,
 strikethrough, footnotes, and other extensions are deferred. Markdown links
@@ -263,8 +274,14 @@ pages, restoring each page's focus and scroll state.
 URLs and other local files use the system handler. Standalone links and
 in-memory Markdown keep that external behavior. Empty destinations and a bare
 `#` remain inactive.
-Images become deterministic descriptive text; local and remote image targets
-are never fetched. Raw HTML and unsupported blocks remain readable fallbacks.
+A local image on its own line, separated from surrounding text by blank lines,
+renders as graphics on supported terminals. Relative paths resolve from the
+Markdown file's directory or the working directory for in-memory text. Use
+`![Trail map](images/trail.png)` with a local image file. Remote images, linked
+images, and images inside text or table cells use descriptive text. Local
+images also fall back to text when the file or terminal graphics are
+unavailable. Soft line breaks flow as spaces and explicit hard breaks start
+a new line. Raw HTML and unsupported blocks remain readable fallbacks.
 Synchronous file readers render unreadable paths and invalid UTF-8 as a
 path-aware in-app page. The asynchronous `Markdown` tag shows its loading state
 and then raises a `ViewError`, producing the standard interactive error screen.

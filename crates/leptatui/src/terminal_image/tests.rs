@@ -241,3 +241,226 @@ fn decode_and_fit_sizing_are_deterministic() {
     assert_eq!(resized.width(), 20);
     assert_eq!(resized.height(), 40);
 }
+
+/// Verifies that Markdown emits Kitty graphics while linked headings retain text.
+///
+/// # Example Under Test
+///
+/// ```text
+/// # Graphics heading
+/// ## [Linked heading](https://example.com)
+/// ```
+///
+/// # Assertions
+///
+/// - With usable fonts, the full document and clipped heading emit graphics.
+/// - The linked heading retains its text and remains focusable.
+#[test]
+fn markdown_heading_uses_graphics_in_a_clipped_kitty_frame() -> crate::Result<()> {
+    use ratatui::layout::{Position, Rect};
+    let document =
+        crate::markdown("# Graphics heading\n\n## [Linked heading](https://example.com)");
+    let children = document
+        .downcast_ref::<crate::DivView>()
+        .unwrap()
+        .children();
+    let heading = children[0].downcast_ref::<crate::HeadingView>().unwrap();
+    let linked = children.last().unwrap();
+    let mut terminal = Terminal::new(TestBackend::new(40, 7))?;
+    let mut full_payload_present = false;
+    let mut full_result = Ok(());
+    terminal.draw(|frame| {
+        context::hooks::__with_context_scope(|| {
+            context::provide_context(super::TerminalImageSupport::test_kitty());
+            full_result = document.render(&mut RenderCtx::new(frame));
+        });
+        full_payload_present = frame
+            .buffer_mut()
+            .content()
+            .iter()
+            .any(|cell| cell.symbol().contains("\x1b_G"));
+    })?;
+    full_result?;
+    let mut clipped_rendered = false;
+    let mut payload_present = false;
+    let mut linked_result = Ok(());
+    terminal.draw(|frame| {
+        context::hooks::__with_context_scope(|| {
+            context::provide_context(super::TerminalImageSupport::test_kitty());
+            {
+                let mut ctx = RenderCtx::new(frame);
+                clipped_rendered = heading.render_graphics(
+                    Rect::new(0, 0, 40, 3),
+                    Position::new(0, 1),
+                    Rect::new(0, 0, 40, 2),
+                    &mut ctx,
+                );
+                ctx.with_area(Rect::new(0, 4, 40, 3), |ctx| {
+                    linked_result = linked.as_view().render(ctx);
+                });
+            }
+            payload_present = frame
+                .buffer_mut()
+                .content()
+                .iter()
+                .any(|cell| cell.symbol().contains("\x1b_G"));
+        });
+    })?;
+    linked_result?;
+    assert_eq!(linked.as_view().__focusable_count(), 1);
+    let text: String = terminal
+        .backend()
+        .buffer()
+        .content()
+        .iter()
+        .map(|cell| cell.symbol())
+        .collect();
+    assert!(text.contains("## Linked heading"));
+    if cosmic_text::FontSystem::new().db().faces().next().is_some() {
+        assert!(
+            clipped_rendered,
+            "system fonts should produce a heading raster"
+        );
+    }
+    assert_eq!(payload_present, clipped_rendered);
+    assert_eq!(full_payload_present, clipped_rendered);
+    Ok(())
+}
+
+/// Verifies that clipping a Markdown container preserves its heading graphics.
+///
+/// # Example Under Test
+///
+/// ```text
+/// # Graphics heading
+/// A 40-column preview with the first row clipped.
+/// ```
+///
+/// # Assertions
+///
+/// - The clipped heading's Kitty payload reaches the frame at the viewport edge.
+/// - The frame retains the graphic instead of showing plain heading markers.
+#[test]
+fn markdown_heading_graphics_survive_a_clipped_parent() -> crate::Result<()> {
+    use crate::{LayoutGeometry, StyleMetadata, TuiStyle, ViewType};
+    use ratatui::layout::{Position, Rect};
+
+    if cosmic_text::FontSystem::new().db().faces().next().is_none() {
+        return Ok(());
+    }
+
+    let document = crate::markdown("# Graphics heading\n\n## Second heading");
+    let mut terminal = Terminal::new(TestBackend::new(40, 7))?;
+    let mut render_result = Ok(());
+    terminal.draw(|frame| {
+        context::hooks::__with_context_scope(|| {
+            context::provide_context(super::TerminalImageSupport::test_kitty());
+            render_result = document.render(&mut RenderCtx::new(frame));
+        });
+    })?;
+    render_result?;
+
+    let bounds = Rect::new(0, 0, 40, 7);
+    let clip = Rect::new(0, 1, 40, 2);
+    let destination = Rect::new(0, 4, 40, 2);
+    let geometry = LayoutGeometry {
+        border_box: bounds,
+        padding_box: bounds,
+        content_box: bounds,
+        viewport: bounds,
+        clip,
+    };
+    let mut payload = false;
+    let mut render_result = Ok(());
+    terminal.draw(|frame| {
+        context::hooks::__with_context_scope(|| {
+            context::provide_context(super::TerminalImageSupport::test_kitty());
+            render_result = RenderCtx::new(frame).render_view_clipped(
+                &document,
+                geometry,
+                Position::new(clip.x, clip.y),
+                destination,
+                TuiStyle::default(),
+                StyleMetadata::new(ViewType::Div),
+            );
+        });
+        payload = frame.buffer_mut()[(destination.x, destination.y)]
+            .symbol()
+            .contains("\x1b_G");
+    })?;
+    render_result?;
+    assert!(
+        payload,
+        "clipped preview should emit a Kitty heading payload"
+    );
+    Ok(())
+}
+
+/// Verifies standalone H1–H6 tags and the equivalent builders use terminal graphics.
+///
+/// # Example Under Test
+///
+/// ```text
+/// Standalone H1–H6 in a Kitty frame, plus an H1 clipped by one terminal row
+/// ```
+///
+/// # Assertions
+///
+/// - Every heading emits Kitty graphics on a terminal with usable fonts.
+/// - Clipping the builder-generated H1 retains its graphical output.
+#[test]
+fn standalone_headings_render_kitty_graphics() -> crate::Result<()> {
+    use crate::prelude::*;
+    use ratatui::layout::{Position, Rect};
+
+    if cosmic_text::FontSystem::new().db().faces().next().is_none() {
+        return Ok(());
+    }
+    let headings = [
+        view! { <H1>"Heading"</H1> },
+        view! { <H2>"Heading"</H2> },
+        view! { <H3>"Heading"</H3> },
+        view! { <H4>"Heading"</H4> },
+        view! { <H5>"Heading"</H5> },
+        view! { <H6>"Heading"</H6> },
+    ];
+    let mut terminal = Terminal::new(TestBackend::new(40, 4))?;
+    for heading in headings {
+        let mut result = Ok(());
+        terminal.draw(|frame| {
+            context::hooks::__with_context_scope(|| {
+                context::provide_context(super::TerminalImageSupport::test_kitty());
+                result = heading.into_view().render(&mut RenderCtx::new(frame));
+            });
+            assert!(
+                frame
+                    .buffer_mut()
+                    .content()
+                    .iter()
+                    .any(|cell| cell.symbol().contains("\x1b_G"))
+            );
+        })?;
+        result?;
+    }
+
+    terminal.draw(|frame| {
+        context::hooks::__with_context_scope(|| {
+            context::provide_context(super::TerminalImageSupport::test_kitty());
+            let mut ctx = RenderCtx::new(frame);
+            assert!(h1("Clipped Heading").render_graphics(
+                Rect::new(0, 0, 40, 3),
+                Position::new(0, 1),
+                Rect::new(0, 0, 40, 2),
+                &mut ctx,
+            ));
+        });
+        assert!(
+            frame
+                .buffer_mut()
+                .content()
+                .iter()
+                .any(|cell| cell.symbol().contains("\x1b_G"))
+        );
+    })?;
+    Ok(())
+}

@@ -69,6 +69,8 @@ impl From<String> for ImageSource {
 pub struct ImageView {
     /// Image source to render.
     pub(crate) source: ImageSource,
+    /// Intrinsic pixel dimensions for responsive Markdown images.
+    pixel_dimensions: Option<(u32, u32)>,
     /// Optional fallback text.
     pub(crate) alt: Option<String>,
     /// Selector and runtime metadata.
@@ -76,6 +78,20 @@ pub struct ImageView {
 }
 
 impl ImageView {
+    /// Enables responsive sizing for a Markdown image.
+    ///
+    /// # Arguments
+    ///
+    /// * `dimensions` — Native image dimensions in pixels.
+    ///
+    /// # Returns
+    ///
+    /// An image view measured using its intrinsic dimensions.
+    pub(crate) fn with_pixel_dimensions(mut self, dimensions: (u32, u32)) -> Self {
+        self.pixel_dimensions = Some(dimensions);
+        self
+    }
+
     /// Stores fallback text for unavailable image rendering.
     ///
     /// # Arguments
@@ -103,6 +119,7 @@ impl ImageView {
 pub fn image(source: impl Into<ImageSource>) -> ImageView {
     ImageView {
         source: source.into(),
+        pixel_dimensions: None,
         alt: None,
         metadata: StyleMetadata::new(ViewType::Image),
     }
@@ -120,16 +137,64 @@ impl ImageView {
     }
 }
 
-pub(crate) fn image_render_area(area: Rect, image_size: Option<TuiSize>) -> Rect {
-    let Some(size) = image_size else {
-        return area;
-    };
-
-    Rect {
-        width: size.width.min(area.width),
-        height: size.height.min(area.height),
-        ..area
+impl ImageView {
+    /// Bounds the painted image to its configured or responsive content size.
+    ///
+    /// # Arguments
+    ///
+    /// * `area` — Available content rectangle.
+    /// * `image_size` — Authored image size.
+    /// * `ctx` — Render context supplying terminal cell dimensions.
+    ///
+    /// # Returns
+    ///
+    /// A rectangle containing only the image or its fallback.
+    pub(crate) fn render_area(
+        &self,
+        area: Rect,
+        image_size: Option<TuiSize>,
+        ctx: &RenderCtx<'_, '_>,
+    ) -> Rect {
+        let size = image_size.or_else(|| {
+            let dimensions = self.pixel_dimensions?;
+            let cells = ctx.image_cell_pixels()?;
+            let size = responsive_size(dimensions, cells, f32::from(area.width));
+            Some(TuiSize::new(size.width as u16, size.height as u16))
+        });
+        let Some(size) = size else {
+            return area;
+        };
+        Rect {
+            width: size.width.min(area.width),
+            height: size.height.min(area.height),
+            ..area
+        }
     }
+}
+
+/// Fits native image pixels into the available terminal columns.
+///
+/// # Arguments
+///
+/// * `dimensions` — Image width and height in pixels.
+/// * `cells` — Terminal cell width and height in pixels.
+/// * `available` — Available width in terminal columns.
+///
+/// # Returns
+///
+/// A layout size in terminal cells, rounded up to contain the fitted image.
+fn responsive_size(
+    (width, height): (u32, u32),
+    (cell_width, cell_height): (u16, u16),
+    available: f32,
+) -> LayoutSize<f32> {
+    let natural_width = (width as f32 / f32::from(cell_width.max(1))).max(1.0);
+    let columns = natural_width.ceil().min(available);
+    let scale = (columns / natural_width).min(1.0);
+    let rows = (height as f32 * scale / f32::from(cell_height.max(1)))
+        .ceil()
+        .max(1.0);
+    LayoutSize::new(columns, rows)
 }
 
 impl View for ImageView {
@@ -142,9 +207,9 @@ impl View for ImageView {
             ctx.with_area(geometry.border_box, |ctx| {
                 ctx.render_widget(style.to_block());
             });
-            image_render_area(geometry.content_box, style.image_size)
+            self.render_area(geometry.content_box, style.image_size, ctx)
         } else {
-            image_render_area(ctx.area(), style.image_size)
+            self.render_area(ctx.area(), style.image_size, ctx)
         };
         ctx.with_area(area, |ctx| {
             ctx.render_terminal_image_path(path, self.alt.as_deref(), style.to_ratatui_style());
@@ -155,12 +220,30 @@ impl View for ImageView {
     fn measure(
         &self,
         known_dimensions: LayoutSize<Option<f32>>,
-        _available_space: LayoutSize<AvailableSpace>,
+        available_space: LayoutSize<AvailableSpace>,
         ctx: &mut RenderCtx<'_, '_>,
     ) -> LayoutSize<f32> {
-        let size = resolve_style(&self.metadata, ctx)
-            .image_size
-            .unwrap_or_else(|| TuiSize::new(1, 1));
+        let configured = resolve_style(&self.metadata, ctx).image_size;
+        if configured.is_none()
+            && let Some(dimensions) = self.pixel_dimensions
+        {
+            if let Some(cells) = ctx.image_cell_pixels() {
+                let available = known_dimensions
+                    .width
+                    .or_else(|| available_space.width.definite())
+                    .unwrap_or(f32::from(ctx.area().width));
+                return measure_fixed(
+                    responsive_size(dimensions, cells, available),
+                    known_dimensions,
+                );
+            }
+            return crate::paragraph(self.alt.as_deref().unwrap_or("Image")).measure(
+                known_dimensions,
+                available_space,
+                ctx,
+            );
+        }
+        let size = configured.unwrap_or_else(|| TuiSize::new(1, 1));
         measure_fixed(
             LayoutSize::new(f32::from(size.width), f32::from(size.height)),
             known_dimensions,
@@ -199,4 +282,28 @@ impl ImageView {
         self.source = value.into();
         self
     }
+}
+
+/// Verifies responsive images fit the terminal width without growing past native size.
+///
+/// # Example Under Test
+///
+/// ```text
+/// 800x400 image, 10x20 pixel cells, 40 or 120 available columns
+/// ```
+///
+/// # Assertions
+///
+/// - The narrower layout scales both dimensions.
+/// - The wider layout uses the native dimensions in cells.
+#[test]
+fn responsive_image_size_preserves_aspect_ratio() {
+    assert_eq!(
+        responsive_size((800, 400), (10, 20), 40.0),
+        LayoutSize::new(40.0, 10.0),
+    );
+    assert_eq!(
+        responsive_size((800, 400), (10, 20), 120.0),
+        LayoutSize::new(80.0, 20.0),
+    );
 }

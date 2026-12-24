@@ -192,9 +192,8 @@
 //! [`markdown()`] and [`markdown_with_options`] convert in-memory CommonMark.
 //! [`markdown_file`] and [`markdown_file_with_options`] synchronously load
 //! UTF-8 paths before returning a view. The path-backed `Markdown` tag loads
-//! asynchronously through a volume-rooted [`file_system::FileSystem`]. Keep
-//! synchronous and in-memory helpers inside markup when those capabilities are
-//! needed; they have no equivalent tag:
+//! asynchronously through a volume-rooted [`file_system::FileSystem`].
+//! Use the `source` prop to render in-memory text and track reactive changes.
 //!
 //! ```no_run
 //! use leptatui::prelude::*;
@@ -202,7 +201,7 @@
 //! let source = "# Guide\n\n```rust\nfn main() {}\n```";
 //! let default_document = view! { <Div>{markdown(source)}</Div> };
 //! let configured_document = view! {
-//!     <Div>{markdown_with_options(source, MarkdownOptions::default().line_numbers(true))}</Div>
+//!     <Markdown source=source line_numbers=true />
 //! };
 //! let file_document = view! { <Div>{markdown_file("README.md")}</Div> };
 //! let tagged_document = view! {

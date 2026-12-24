@@ -159,23 +159,20 @@ impl ViewType {
     /// stylesheet and inline declarations.
     pub(crate) fn default_style(self) -> TuiStyle {
         match self {
-            Self::H1 => TuiStyle::new()
-                .foreground(Color::LightCyan)
-                .modifier(Modifier::BOLD),
-            Self::H2 => TuiStyle::new()
-                .foreground(Color::LightBlue)
+            Self::H1 | Self::H2 => TuiStyle::new()
+                .foreground(Color::White)
                 .modifier(Modifier::BOLD),
             Self::H3 => TuiStyle::new()
-                .foreground(Color::LightGreen)
+                .foreground(Color::White)
                 .modifier(Modifier::BOLD | Modifier::ITALIC),
             Self::H4 => TuiStyle::new()
-                .foreground(Color::LightYellow)
+                .foreground(Color::White)
                 .modifier(Modifier::ITALIC),
             Self::H5 => TuiStyle::new()
-                .foreground(Color::LightMagenta)
+                .foreground(Color::White)
                 .modifier(Modifier::DIM | Modifier::ITALIC),
             Self::H6 => TuiStyle::new()
-                .foreground(Color::Gray)
+                .foreground(Color::White)
                 .modifier(Modifier::DIM),
             Self::Paragraph => TuiStyle::new().foreground(Color::White),
             Self::CodeBlock => TuiStyle::new().foreground(Color::LightBlue),
@@ -295,6 +292,8 @@ pub struct StyleMetadata {
     id: Option<String>,
     classes: Vec<String>,
     inline_style: Option<TuiStyle>,
+    /// Padding override at the semantic default layer.
+    default_padding: Option<TuiSpacing>,
     focused: bool,
     /// Current active pseudo-class state.
     active: bool,
@@ -339,6 +338,7 @@ impl StyleMetadata {
             id: None,
             classes: Vec::new(),
             inline_style: None,
+            default_padding: None,
             focused: false,
             active: false,
             insert: Cell::new(false),
@@ -354,6 +354,26 @@ impl StyleMetadata {
             paint_order: Cell::new(None),
             layout_state: Cell::new(LayoutState::Uncomputed),
         }
+    }
+
+    /// Sets the padding applied before authored stylesheet and inline rules.
+    ///
+    /// # Arguments
+    ///
+    /// * `padding` — Replacement for the view type's default padding.
+    pub(crate) fn set_default_padding(&mut self, padding: TuiSpacing) {
+        self.default_padding = Some(padding);
+    }
+
+    /// Returns the semantic style defaults for this view.
+    ///
+    /// # Returns
+    ///
+    /// A [`TuiStyle`] including the instance's default padding.
+    pub(crate) fn default_style(&self) -> TuiStyle {
+        let mut style = self.view_type.default_style();
+        style.padding = self.default_padding.or(style.padding);
+        style
     }
 
     /// Returns the style selector view type.
@@ -883,6 +903,7 @@ impl PartialEq for StyleMetadata {
             && self.id == other.id
             && self.classes == other.classes
             && self.inline_style == other.inline_style
+            && self.default_padding == other.default_padding
             && self.focused == other.focused
             && self.active == other.active
             && self.insert.get() == other.insert.get()

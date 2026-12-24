@@ -88,6 +88,27 @@ impl<'a> MarkdownParseContext<'a> {
         }
     }
 
+    /// Resolves a local image destination against the document directory.
+    ///
+    /// # Arguments
+    ///
+    /// * `destination` — Raw Markdown image target.
+    ///
+    /// # Returns
+    ///
+    /// An optional filesystem path for a local destination.
+    pub(in crate::markdown) fn image_path(&self, destination: &str) -> Option<PathBuf> {
+        let decoded = percent_decode_str(destination).decode_utf8().ok()?;
+        if destination.starts_with("//") || decoded.starts_with("//") || decoded.starts_with(r"\\")
+        {
+            return None;
+        }
+        match LinkTarget::from(decoded.as_ref()).resolve_against(self.link_base) {
+            LinkTarget::Path(path) => Some(path),
+            _ => None,
+        }
+    }
+
     /// Classifies a parsed Markdown link for this document boundary.
     ///
     /// # Arguments

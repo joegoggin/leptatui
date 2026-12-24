@@ -618,3 +618,43 @@ fn rendered_text_area_normal_enter_submits_form() -> leptatui::Result<()> {
         Ok(())
     })
 }
+
+/// Verifies that in-memory Markdown tracks the draft body and line-number prop.
+///
+/// # Example Under Test
+///
+/// ```text
+/// <Markdown source={body.get()} line_numbers={line_numbers.get()} />
+/// ```
+///
+/// # Assertions
+///
+/// - The first render shows the draft heading with no line-number gutter.
+/// - Updating both signals shows the new heading and the line-number gutter.
+#[test]
+fn markdown_source_and_line_numbers_track_dependencies() -> leptatui::Result<()> {
+    Owner::new().with(|| {
+        let body = RwSignal::new(String::from("# First\n\n```rust\nlet x = 1;\n```"));
+        let line_numbers = RwSignal::new(false);
+        let view = view! {
+            <Markdown source={body.get()} line_numbers={line_numbers.get()} />
+        };
+        let mut terminal = Terminal::new(TestBackend::new(40, 10))?;
+        draw_view(&mut terminal, &view)?;
+        let output = rendered_text(&terminal);
+        assert!(output.contains("First"), "{output}");
+        assert!(!output.contains("1 │"), "{output}");
+
+        line_numbers.set(true);
+        draw_view(&mut terminal, &view)?;
+        let output = rendered_text(&terminal);
+        assert!(output.contains("1 │"), "{output}");
+
+        body.set(String::from("# Second"));
+        draw_view(&mut terminal, &view)?;
+        let output = rendered_text(&terminal);
+        assert!(output.contains("Second"), "{output}");
+        assert!(!output.contains("First"), "{output}");
+        Ok(())
+    })
+}

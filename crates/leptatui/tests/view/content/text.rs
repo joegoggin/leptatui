@@ -171,7 +171,7 @@ fn semantic_text_builders_store_rich_text_and_metadata() {
 ///
 /// # Assertions
 ///
-/// - H1 through H6 use the cyan-to-gray semantic foreground palette.
+/// - H1 through H6 share the paragraph foreground.
 /// - H1 is bold and retains the terminal's default background.
 /// - H2 is bold, H3 is bold and italic, and H4 is italic.
 /// - H5 is dim and italic, and H6 is dim.
@@ -180,22 +180,22 @@ fn semantic_text_builders_store_rich_text_and_metadata() {
 #[test]
 fn semantic_text_views_render_default_styles() -> leptatui::app::Result<()> {
     let headings = [
-        (h1("H1"), 1, Color::LightCyan, Modifier::BOLD),
-        (h2("H2"), 2, Color::LightBlue, Modifier::BOLD),
+        (h1("H1"), 1, Color::White, Modifier::BOLD),
+        (h2("H2"), 2, Color::White, Modifier::BOLD),
         (
             h3("H3"),
             3,
-            Color::LightGreen,
+            Color::White,
             Modifier::BOLD | Modifier::ITALIC,
         ),
-        (h4("H4"), 4, Color::LightYellow, Modifier::ITALIC),
+        (h4("H4"), 4, Color::White, Modifier::ITALIC),
         (
             h5("H5"),
             5,
-            Color::LightMagenta,
+            Color::White,
             Modifier::DIM | Modifier::ITALIC,
         ),
-        (h6("H6"), 6, Color::Gray, Modifier::DIM),
+        (h6("H6"), 6, Color::White, Modifier::DIM),
     ];
 
     for (view, level, expected_color, expected_modifiers) in headings {
@@ -247,7 +247,7 @@ fn semantic_text_views_render_default_styles() -> leptatui::app::Result<()> {
 ///
 /// # Assertions
 ///
-/// - The H1 default resolves to light cyan and bold without authored styles.
+/// - The H1 default resolves to white and bold without authored styles.
 /// - A normal type rule replaces the default color and modifier.
 /// - A class rule replaces the semantic defaults.
 /// - An inline declaration replaces a normal class rule.
@@ -262,7 +262,7 @@ fn semantic_defaults_have_low_cascade_precedence() {
         TuiStyle::new(),
         &theme,
     );
-    assert_eq!(default_style.foreground, Some(Color::LightCyan));
+    assert_eq!(default_style.foreground, Some(Color::White));
     assert_eq!(default_style.modifiers, Some(Modifier::BOLD));
 
     let type_stylesheet = Stylesheet::new().rule(

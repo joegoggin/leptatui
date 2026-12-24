@@ -93,6 +93,8 @@ mod attr_validation {
         ProgressValue,
         /// Required Markdown file path.
         MarkdownSrc,
+        /// In-memory Markdown text.
+        MarkdownSource,
         /// Required standalone link destination.
         Href,
         /// Input placeholder text.

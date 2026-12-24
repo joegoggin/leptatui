@@ -39,8 +39,8 @@ pub(super) const ELEMENTS: &[(&str, &str, &[&str])] = &[
     ("Outlet", "The active nested route view.", &[]),
     (
         "Markdown",
-        "A Markdown document loaded from a file.",
-        &["src", "line_numbers", "editable"],
+        "A Markdown document rendered from text or loaded from a file.",
+        &["src", "source", "line_numbers", "editable"],
     ),
     (
         "CodeBlock",
@@ -192,6 +192,7 @@ pub(crate) fn expand() -> TokenStream {
                     quote!(#leptatui::ImageSource),
                     "Image source, including supported string conversions.",
                 ),
+                "source" => (quote!(String), "In-memory Markdown text."),
                 "src" => (quote!(String), "Path to the Markdown document."),
                 "alignment" => (
                     quote!(#leptatui::CellAlignment),
