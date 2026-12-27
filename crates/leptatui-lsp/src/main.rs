@@ -272,9 +272,20 @@ impl Proxy {
     fn rename(&mut self, message: Value) -> io::Result<()> {
         self.active = Some(message["id"].clone());
         self.cancelled = false;
-        let result = self.augment(message);
+        let revision = self.revision;
+        let result = self.augment(&message, revision);
         self.active = None;
-        result
+        let mut response = result?;
+        if self.cancelled || self.revision != revision {
+            let (code, reason) = if self.cancelled {
+                (-32800, "request cancelled")
+            } else {
+                (-32801, "document changed during rename; retry")
+            };
+            response = json!({"jsonrpc":"2.0","id":message["id"],
+                "error":{"code":code,"message":reason}});
+        }
+        protocol::write(&mut self.client, &response)
     }
 
     /// Merges semantic requests for generated symbols sharing one source declaration.
@@ -282,29 +293,32 @@ impl Proxy {
     /// # Arguments
     ///
     /// * `message` — Client rename or references request.
+    /// * `revision` — Workspace revision when the request started.
     ///
     /// # Returns
     ///
-    /// An empty result after delivering the combined response.
+    /// The combined response for the caller to validate and deliver.
     ///
     /// # Errors
     ///
     /// Returns [`io::Error`] if the transport fails.
-    fn augment(&mut self, message: Value) -> io::Result<()> {
+    fn augment(&mut self, message: &Value, revision: u64) -> io::Result<Value> {
         let references = message["method"] == "textDocument/references";
         let mut params = message["params"].clone();
         if references {
             params["newName"] = json!("__leptatui_reference_probe");
         }
-        let revision = self.revision;
         let mut response = self.request("textDocument/rename", params.clone())?;
         response["id"] = message["id"].clone();
+        if self.cancelled || self.revision != revision {
+            return Ok(response);
+        }
         if response.get("error").is_some() || response["result"].is_null() {
             if references {
                 response = self.request("textDocument/references", message["params"].clone())?;
                 response["id"] = message["id"].clone();
             }
-            return protocol::write(&mut self.client, &response);
+            return Ok(response);
         }
         let new_name = params["newName"].as_str().unwrap_or("");
         let mut documents = self.documents.clone();
@@ -328,9 +342,12 @@ impl Proxy {
                 response = self.request("textDocument/references", message["params"].clone())?;
                 response["id"] = message["id"].clone();
             }
-            return protocol::write(&mut self.client, &response);
+            return Ok(response);
         }
         'documents: for (uri, text) in &documents {
+            if symbols.is_empty() {
+                break;
+            }
             for ident in source::identifiers(text) {
                 for (declaration_uri, symbol) in &symbols {
                     let old_name = &symbol.ident.name;
@@ -350,7 +367,7 @@ impl Proxy {
                     if definition.get("error").is_some() {
                         let mut error = definition;
                         error["id"] = message["id"].clone();
-                        return protocol::write(&mut self.client, &error);
+                        return Ok(error);
                     }
                     if !definition_matches(
                         &definition["result"],
@@ -365,7 +382,7 @@ impl Proxy {
                     if rename.get("error").is_some() {
                         let mut error = rename;
                         error["id"] = message["id"].clone();
-                        return protocol::write(&mut self.client, &error);
+                        return Ok(error);
                     }
                     for (uri, additions) in edit_map(&rename["result"]) {
                         let target = edits.entry(uri.clone()).or_default();
@@ -391,11 +408,10 @@ impl Proxy {
                 }
             }
         }
-        if self.cancelled {
-            response = json!({"jsonrpc":"2.0", "id":message["id"], "error":{"code":-32800,"message":"request cancelled"}});
-        } else if self.revision != revision {
-            response = json!({"jsonrpc":"2.0", "id":message["id"], "error":{"code":-32801,"message":"document changed during rename; retry"}});
-        } else if references && symbols.is_empty() {
+        if self.cancelled || self.revision != revision {
+            return Ok(response);
+        }
+        if references && symbols.is_empty() {
             response = self.request("textDocument/references", message["params"].clone())?;
             response["id"] = message["id"].clone();
             if let Some(locations) = response["result"].as_array_mut() {
@@ -427,12 +443,7 @@ impl Proxy {
             // A single changes map avoids duplicate document entries and version drift.
             response["result"] = json!({"changes":edits});
         }
-        if self.cancelled {
-            response = json!({"jsonrpc":"2.0","id":message["id"],"error":{"code":-32800,"message":"request cancelled"}});
-        } else if self.revision != revision {
-            response = json!({"jsonrpc":"2.0","id":message["id"],"error":{"code":-32801,"message":"document changed during rename; retry"}});
-        }
-        protocol::write(&mut self.client, &response)
+        Ok(response)
     }
 }
 

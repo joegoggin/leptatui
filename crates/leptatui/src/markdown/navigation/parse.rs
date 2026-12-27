@@ -98,7 +98,13 @@ impl<'a> MarkdownParseContext<'a> {
     ///
     /// An optional filesystem path for a local destination.
     pub(in crate::markdown) fn image_path(&self, destination: &str) -> Option<PathBuf> {
-        let decoded = percent_decode_str(destination).decode_utf8().ok()?;
+        // Split before decoding so encoded delimiters remain filename characters.
+        let path = destination.split(['?', '#']).next()?;
+        let decoded = percent_decode_str(path).decode_utf8().ok()?;
+        if decoded.starts_with('#') {
+            // A literal fragment was already removed, so this hash was encoded.
+            return Some(self.link_base.join(decoded.as_ref()));
+        }
         if destination.starts_with("//") || decoded.starts_with("//") || decoded.starts_with(r"\\")
         {
             return None;
@@ -259,4 +265,41 @@ pub(super) fn normalized_fragment(fragment: &str) -> String {
         .chars()
         .flat_map(char::to_lowercase)
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    //! Local image destination resolution.
+    use super::*;
+
+    /// Checks URL suffixes and encoded delimiters in image paths.
+    ///
+    /// # Example Under Test
+    ///
+    /// `%23photo%3F.png?v=2#preview`
+    ///
+    /// # Assertions
+    ///
+    /// Only encoded delimiters remain in filenames. Remote and empty paths are rejected.
+    #[test]
+    fn image_paths_keep_encoded_delimiters() {
+        let base = Path::new("assets");
+        let context = MarkdownParseContext::new(base, None);
+        for (target, filename) in [
+            ("photo.png?v=2", "photo.png"),
+            ("photo.png#preview", "photo.png"),
+            ("%23photo%3F.png?v=2#preview", "#photo?.png"),
+            ("photo%23one.png", "photo#one.png"),
+        ] {
+            assert_eq!(context.image_path(target), Some(base.join(filename)));
+        }
+        for target in [
+            "#preview",
+            "?v=2",
+            "//host/photo.png?v=2",
+            "https://host/photo.png#preview",
+        ] {
+            assert_eq!(context.image_path(target), None);
+        }
+    }
 }

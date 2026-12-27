@@ -40,17 +40,17 @@ pub(crate) fn range(text: &str, span: Range<usize>) -> Value {
 ///
 /// # Arguments
 ///
-/// * `text` — Complete Rust document.
+/// * `lines` — Complete Rust document.
 /// * `line` — One-based tokenizer line.
 /// * `column` — Zero-based character column.
 ///
 /// # Returns
 ///
 /// A JSON LSP position.
-fn position(text: &str, line: usize, column: usize) -> Value {
-    let character = text
-        .lines()
-        .nth(line.saturating_sub(1))
+fn position(lines: &[&str], line: usize, column: usize) -> Value {
+    let character = lines
+        .get(line.saturating_sub(1))
+        .copied()
         .unwrap_or("")
         .chars()
         .take(column)
@@ -64,9 +64,9 @@ fn position(text: &str, line: usize, column: usize) -> Value {
 /// # Arguments
 ///
 /// * `tokens` — Tokenized Rust source.
-/// * `text` — Original source for UTF-16 conversion.
+/// * `lines` — Original source for UTF-16 conversion.
 /// * `output` — Identifier collection to extend.
-fn collect(tokens: TokenStream, text: &str, output: &mut Vec<Identifier>) {
+fn collect(tokens: TokenStream, lines: &[&str], output: &mut Vec<Identifier>) {
     for token in tokens {
         match token {
             TokenTree::Ident(ident) => {
@@ -75,12 +75,12 @@ fn collect(tokens: TokenStream, text: &str, output: &mut Vec<Identifier>) {
                 output.push(Identifier {
                     name: spelling.strip_prefix("r#").unwrap_or(&spelling).to_owned(),
                     range: json!({
-                        "start": position(text, span.start().line, span.start().column),
-                        "end": position(text, span.end().line, span.end().column),
+                        "start": position(lines, span.start().line, span.start().column),
+                        "end": position(lines, span.end().line, span.end().column),
                     }),
                 });
             }
-            TokenTree::Group(group) => collect(group.stream(), text, output),
+            TokenTree::Group(group) => collect(group.stream(), lines, output),
             _ => {}
         }
     }
@@ -98,7 +98,8 @@ fn collect(tokens: TokenStream, text: &str, output: &mut Vec<Identifier>) {
 pub(crate) fn identifiers(text: &str) -> Vec<Identifier> {
     let mut result = Vec::new();
     if let Ok(tokens) = text.parse() {
-        collect(tokens, text, &mut result);
+        let lines: Vec<_> = text.lines().collect();
+        collect(tokens, &lines, &mut result);
     }
     result
 }
@@ -186,8 +187,8 @@ pub(crate) fn component_symbols(text: &str) -> Vec<Symbol> {
     use syn::visit::Visit;
     /// Visitor retaining only annotated component signatures.
     struct Components<'a> {
-        /// Original document used for UTF-16 mapping.
-        text: &'a str,
+        /// Indexed source lines used for UTF-16 mapping.
+        lines: Vec<&'a str>,
         /// Component and prop declarations discovered so far.
         symbols: Vec<Symbol>,
     }
@@ -204,8 +205,8 @@ pub(crate) fn component_symbols(text: &str) -> Vec<Symbol> {
                 ident: Identifier {
                     name: ident.to_string().trim_start_matches("r#").to_owned(),
                     range: json!({
-                        "start": position(self.text, span.start().line, span.start().column),
-                        "end": position(self.text, span.end().line, span.end().column),
+                        "start": position(&self.lines, span.start().line, span.start().column),
+                        "end": position(&self.lines, span.end().line, span.end().column),
                     }),
                 },
                 component,
@@ -233,7 +234,7 @@ pub(crate) fn component_symbols(text: &str) -> Vec<Symbol> {
         }
     }
     let mut visitor = Components {
-        text,
+        lines: text.lines().collect(),
         symbols: Vec::new(),
     };
     if let Ok(file) = syn::parse_file(text) {
@@ -262,7 +263,7 @@ mod tests {
     /// - Every reported UTF-16 range selects its original identifier.
     #[test]
     fn identifiers_preserve_utf16_ranges() {
-        let text = "let café = \"🙂 title\"; r#type(café); // title\n";
+        let text = "\r\nlet café = \"🙂 title\"; r#type(café); // title\n";
         let identifiers = identifiers(text);
         assert!(!identifiers.iter().any(|ident| ident.name == "title"));
         for ident in identifiers {
@@ -286,9 +287,15 @@ mod tests {
     /// - Only the annotated component and its prop parameter are discovered.
     #[test]
     fn discovers_component_declarations_only() {
-        let text = "#[leptatui::component] fn Panel(title: String) -> impl IntoView { view!{} } fn other(title: String) {}";
+        let text = "#[leptatui::component]\nfn Panel(\n    title: String) -> impl IntoView { view!{} } fn other(title: String) {}";
         let symbols = component_symbols(text);
         assert_eq!(symbols.len(), 2);
+        for symbol in &symbols {
+            let ident = &symbol.ident;
+            let start = offset(text, &ident.range["start"]).unwrap();
+            let end = offset(text, &ident.range["end"]).unwrap();
+            assert_eq!(&text[start..end], ident.name);
+        }
         assert_eq!(symbols[0].ident.name, "Panel");
         assert!(symbols[0].component);
         assert_eq!(symbols[1].ident.name, "title");

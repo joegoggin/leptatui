@@ -171,7 +171,7 @@ fn markdown_separates_blocks_with_blank_terminal_rows() -> Result<()> {
 /// # Example Under Test
 ///
 /// ```text
-/// ![Local photo](local%20photo.png)
+/// ![Local photo](local%20photo.png?v=2#preview)
 /// See ![inline](local%20photo.png).
 /// ![Remote photo](https://example.com/image.png)
 /// ```
@@ -189,7 +189,7 @@ fn markdown_renders_standalone_local_images_with_text_fallback() -> Result<()> {
         .save(&path)
         .expect("test PNG should be writable");
     let source = concat!(
-        "![Local photo](local%20photo.png)\n\n",
+        "![Local photo](local%20photo.png?v=2#preview)\n\n",
         "See ![inline](local%20photo.png).\n\n",
         "![Remote photo](https://example.com/image.png)\n",
     );

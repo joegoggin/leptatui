@@ -158,9 +158,21 @@ pub fn run_helper() -> bool {
             protocol::write(&mut output,&json!({"jsonrpc":"2.0","method":"experimental/serverStatus","params":{"quiescent":true}})).unwrap()
         }
         if let Some(id) = m.get("id") {
+            if matches!(method, "textDocument/rename" | "textDocument/references")
+                && fs::read_to_string(dir.join("delay")).as_deref().ok() == Some(method)
+            {
+                fs::write(dir.join("ready"), "").unwrap();
+                // Wait until the proxy has forwarded the interrupting notification.
+                let notification = protocol::read(&mut input).unwrap().unwrap();
+                assert!(matches!(
+                    notification["method"].as_str(),
+                    Some("$/cancelRequest" | "textDocument/didChange")
+                ));
+            }
             let result = match method {
                 "initialize" => json!({"capabilities":{"documentFormattingProvider":true}}),
                 "textDocument/formatting" => json!([]),
+                "textDocument/rename" => module_edit(dir),
                 _ => Value::Null,
             };
             protocol::write(
@@ -173,7 +185,95 @@ pub fn run_helper() -> bool {
     true
 }
 
+/// Builds the analyzer's versioned module edit and file rename.
+///
+/// # Arguments
+///
+/// * `dir` — Workspace containing the module.
+///
+/// # Returns
+///
+/// A workspace edit in execution order.
+fn module_edit(dir: &Path) -> Value {
+    json!({"documentChanges": [
+        {"textDocument":{"uri":uri(&dir.join("main.rs")), "version":0},
+         "edits":[{"range":{"start":{"line":0,"character":4},
+                            "end":{"line":0,"character":7}}, "newText":"new"}]},
+        {"kind":"rename","oldUri":uri(&dir.join("old.rs")),"newUri":uri(&dir.join("new.rs"))}
+    ]})
+}
+
+/// Checks that ordinary renames pass through the proxy unchanged.
+///
+/// # Example Under Test
+///
+/// Rename `mod old;` to `mod new;`.
+///
+/// # Assertions
+///
+/// The document version, text edit and file rename survive in order.
+fn module_rename() {
+    let project = tempfile::tempdir().unwrap();
+    let dir = project.path().canonicalize().unwrap();
+    let mut client = Client::new(&dir, "lifecycle");
+    let file = uri(&dir.join("main.rs"));
+    client.open(&file, "mod old;");
+    let result = client
+        .request(
+            "textDocument/rename",
+            json!({
+                "textDocument":{"uri":file},"position":{"line":0,"character":4},"newName":"new"
+            }),
+        )
+        .unwrap();
+    assert_eq!(result, module_edit(&dir));
+}
+
+/// Checks interrupted requests against a delayed analyzer.
+///
+/// # Example Under Test
+///
+/// Cancel a rename or edit the document during a fallback references request.
+///
+/// # Assertions
+///
+/// Both methods reject cancellation and stale results with distinct error codes.
+fn interrupted_requests() {
+    for method in ["textDocument/rename", "textDocument/references"] {
+        for cancel in [true, false] {
+            let project = tempfile::tempdir().unwrap();
+            let dir = project.path().canonicalize().unwrap();
+            fs::write(dir.join("delay"), method).unwrap();
+            let mut client = Client::new(&dir, "lifecycle");
+            let file = uri(&dir.join("main.rs"));
+            client.open(&file, "mod old;");
+            let mut params =
+                json!({"textDocument":{"uri":file},"position":{"line":0,"character":4}});
+            if method == "textDocument/rename" {
+                params["newName"] = json!("new");
+            } else {
+                params["context"] = json!({"includeDeclaration":true});
+            }
+            let id = client.start(method, &params);
+            wait(&dir.join("ready"), 5);
+            if cancel {
+                client.send("$/cancelRequest", json!({"id":id}));
+            } else {
+                client.change(&file, 1, "mod changed;");
+            }
+            let msg = client.response(id, Duration::from_secs(5));
+            assert_eq!(
+                msg["error"]["code"],
+                if cancel { -32800 } else { -32801 },
+                "{method}: {msg}"
+            );
+        }
+    }
+}
+
 pub fn lifecycle() {
+    interrupted_requests();
+    module_rename();
     for cancel in [true, false] {
         let project = tempfile::tempdir().unwrap();
         let dir = project.path().canonicalize().unwrap();
