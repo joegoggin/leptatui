@@ -12,5 +12,7 @@ error[E0308]: mismatched types
 note: method defined here
  --> src/view/controls/editable/input.rs
   |
+  | impl InputView {
+...
   |     pub fn __value(mut self, value: RwSignal<String>, initial: bool) -> Self {
   |            ^^^^^^^
