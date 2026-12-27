@@ -268,110 +268,46 @@ fn Actions() -> impl IntoView {
 }
 ```
 
-Stylesheets can also reference runtime theme variables. Define each theme as a
-`ThemeVariables` value, provide either that value or a
-`ReadSignal<ThemeVariables>` through context, then use `theme_color("name")` in
-stylesheet declarations. Theme values are resolved during rendering, so a root
-component can switch the active theme signal and descendants repaint with the
-new values on the next draw without hardcoding per-theme colors in component
-view code.
+### Named themes
 
-Keep literal colors in the theme model and keep component stylesheets written
-against variable names:
+Place `@theme` directives after any imports and before variables, mixins, and
+rules. Palette entries take Rust color expressions. Use `$theme.name` in
+foreground and background declarations, including inside mixins.
 
 ```rust
-#[component]
-fn ThemedPanel() -> impl IntoView {
-    provide_context(
-        ThemeVariables::new()
-            .color("text", Color::Black)
-            .color("surface", Color::White),
-    );
-
-    stylesheet! {
-        $text: theme_color("text");
-        $surface: theme_color("surface");
-
-        .panel { fg: $text; bg: $surface; }
+stylesheet! {
+    @theme (system);
+    @theme light {
+        $text: Color::Black;
+        $surface: Color::White;
+    }
+    @theme dark {
+        $text: Color::White;
+        $surface: Color::Black;
     }
 
-    view! { <Block class="panel"><Text>"Theme-aware"</Text></Block> }
-}
+    .panel { fg: $theme.text; bg: $theme.surface; }
+};
 ```
 
-For runtime switching, provide the active mode and active variables as context
-signals near the root. Descendant components can consume the mode for labels or
-controls, while stylesheet resolution consumes `ReadSignal<ThemeVariables>` for
-colors:
+The nearest stylesheet with palettes supplies the active palette for its
+component subtree. A palette-only invocation can register themes at the app
+root for use in descendant stylesheets.
 
-```rust
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-enum ThemeMode {
-    Light,
-    Dark,
-}
+- `@theme (system);` selects `light` or `dark` from the OS appearance.
+  Managed apps redraw on appearance changes where the platform supports them.
+- `@theme (dark);` selects the declared `dark` palette. A bare name can select
+  any palette declared in the same stylesheet, including one defined after the
+  selector. `system` is reserved for OS appearance in this position.
+- `@theme (active_theme.read_only());` selects the palette named by a
+  `ReadSignal<&'static str>`. Run `cargo run --example theme_switcher` to
+  try manual switching. If a signal variable shares a palette name, use a
+  Rust expression such as `@theme (std::convert::identity(dark));` to read
+  the signal.
+- Omit the selector to use the first palette. The first palette is also the
+  fallback when the selected name is unavailable.
 
-impl ThemeMode {
-    fn toggle(self) -> Self {
-        match self {
-            Self::Light => Self::Dark,
-            Self::Dark => Self::Light,
-        }
-    }
-
-    fn variables(self) -> ThemeVariables {
-        match self {
-            Self::Light => ThemeVariables::new()
-                .color("text", Color::Black)
-                .color("surface", Color::White),
-            Self::Dark => ThemeVariables::new()
-                .color("text", Color::White)
-                .color("surface", Color::Black),
-        }
-    }
-}
-
-#[component]
-fn ThemeLabel() -> impl IntoView {
-    let mode = expect_context::<ReadSignal<ThemeMode>>();
-
-    view! { <Text>{format!("Theme: {:?}", mode.get())}</Text> }
-}
-
-#[component]
-fn ThemeRoot() -> impl IntoView {
-    let mode = RwSignal::new(ThemeMode::Light);
-    let theme = RwSignal::new(ThemeMode::Light.variables());
-
-    provide_context(mode.read_only());
-    provide_context(theme.read_only());
-
-    stylesheet! {
-        $text: theme_color("text");
-        $surface: theme_color("surface");
-
-        .panel { fg: $text; bg: $surface; }
-    }
-
-    view! {
-        <Block class="panel">
-            <Div>
-                <ThemeLabel />
-                <Button on_press=move || {
-                    mode.update(|mode| {
-                        *mode = mode.toggle();
-                        theme.set(mode.variables());
-                    });
-                }>
-                    "Toggle theme"
-                </Button>
-            </Div>
-        </Block>
-    }
-}
-```
-
-See `cargo run --example theme_switcher` for the complete light/dark theme
-switcher.
+For programmatic styling, `ThemeVariables`, `ReadSignal<ThemeVariables>`
+context, and `theme_color("name")` remain available.
 
 [Documentation index](../README.md) · [Feature index](features.md)

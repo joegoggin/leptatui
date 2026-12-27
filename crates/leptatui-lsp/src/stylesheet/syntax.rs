@@ -240,6 +240,8 @@ impl<'a> Syntax<'a> {
 /// Grammar role of a recoverable statement.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Kind {
+    ThemePalette,
+    ThemeSelector,
     /// Variable declaration.
     Variable,
     /// Style module import.
@@ -325,6 +327,8 @@ impl Syntax<'_> {
                     "mixin" => Kind::Mixin,
                     "include" => Kind::Include,
                     "media" => Kind::Media,
+                    "theme" if self.at(i + 2) == "(" => Kind::ThemeSelector,
+                    "theme" => Kind::ThemePalette,
                     _ => Kind::Rule,
                 }
             } else if self.tokens[i].ident
@@ -344,7 +348,10 @@ impl Syntax<'_> {
             } else {
                 Kind::Rule
             };
-            let structural = matches!(kind, Kind::Mixin | Kind::Media | Kind::Rule);
+            let structural = matches!(
+                kind,
+                Kind::Mixin | Kind::Media | Kind::Rule | Kind::ThemePalette
+            );
             let mut body = None;
             let mut head_end = end;
             let mut terminated = false;
@@ -359,7 +366,12 @@ impl Syntax<'_> {
                     head_end = i;
                     let close = self.end(i, end);
                     let decl = kind != Kind::Media || declarations;
-                    body = Some(self.block(i, close, decl, kind != Kind::Mixin));
+                    body = Some(self.block(
+                        i,
+                        close,
+                        decl,
+                        !matches!(kind, Kind::Mixin | Kind::ThemePalette),
+                    ));
                     i = if close < end { close + 1 } else { close };
                     break;
                 }

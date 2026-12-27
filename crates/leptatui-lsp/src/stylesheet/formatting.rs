@@ -159,7 +159,7 @@ fn value(syntax: &Syntax<'_>, statement: &Statement) -> Option<(Range<usize>, St
 /// # Returns
 ///
 /// A boolean indicating whether structural formatting is lossless.
-fn valid(syntax: &Syntax<'_>, block: &Block, root: bool) -> bool {
+fn valid(syntax: &Syntax<'_>, block: &Block, root: bool, palette: bool) -> bool {
     let mut previous = block.span.start;
     let mut phase = 0;
     for s in &block.statements {
@@ -167,7 +167,14 @@ fn valid(syntax: &Syntax<'_>, block: &Block, root: bool) -> bool {
             return false;
         }
         let header = &syntax.tokens[s.head.clone()];
-        if matches!(s.kind, Kind::Use | Kind::Variable | Kind::Mixin) && !root {
+        if (palette && s.kind != Kind::Variable)
+            || (!root
+                && matches!(
+                    s.kind,
+                    Kind::Use | Kind::Mixin | Kind::ThemePalette | Kind::ThemeSelector
+                ))
+            || (!root && !palette && s.kind == Kind::Variable)
+        {
             return false;
         }
         if s.kind == Kind::Include && !block.declarations {
@@ -176,9 +183,10 @@ fn valid(syntax: &Syntax<'_>, block: &Block, root: bool) -> bool {
         if root {
             let next = match s.kind {
                 Kind::Use => 0,
-                Kind::Variable => 1,
-                Kind::Mixin => 2,
-                _ => 3,
+                Kind::ThemePalette | Kind::ThemeSelector => 1,
+                Kind::Variable => 2,
+                Kind::Mixin => 3,
+                _ => 4,
             };
             if next < phase {
                 return false;
@@ -189,9 +197,11 @@ fn valid(syntax: &Syntax<'_>, block: &Block, root: bool) -> bool {
             return false;
         }
         if let Some(body) = &s.body {
-            if !matches!(s.kind, Kind::Rule | Kind::Media | Kind::Mixin)
-                || body.statements.is_empty()
-                || !valid(syntax, body, false)
+            if !matches!(
+                s.kind,
+                Kind::Rule | Kind::Media | Kind::Mixin | Kind::ThemePalette
+            ) || (body.statements.is_empty() && s.kind != Kind::ThemePalette)
+                || !valid(syntax, body, false, s.kind == Kind::ThemePalette)
             {
                 return false;
             }
@@ -202,7 +212,12 @@ fn valid(syntax: &Syntax<'_>, block: &Block, root: bool) -> bool {
                 return false;
             }
         } else {
-            if !s.terminated || matches!(s.kind, Kind::Rule | Kind::Media | Kind::Mixin) {
+            if !s.terminated
+                || matches!(
+                    s.kind,
+                    Kind::Rule | Kind::Media | Kind::Mixin | Kind::ThemePalette
+                )
+            {
                 return false;
             }
             if matches!(s.kind, Kind::Property | Kind::Variable) {
@@ -270,6 +285,17 @@ fn valid_header(syntax: &Syntax<'_>, statement: &Statement) -> bool {
                 if input.peek(Token![.]) {
                     input.parse::<Token![.]>()?;
                     input.parse::<Ident>()?;
+                }
+            }
+            Kind::ThemePalette => {
+                input.parse::<Ident>()?;
+            }
+            Kind::ThemeSelector => {
+                let content;
+                syn::parenthesized!(content in input);
+                content.parse::<syn::Expr>()?;
+                if !content.is_empty() {
+                    return Err(content.error("expected one theme selector expression"));
                 }
             }
             Kind::Mixin => {
@@ -398,7 +424,12 @@ fn selector_name(input: syn::parse::ParseStream<'_>) -> syn::Result<()> {
 fn stylesheet_reference(text: &str) -> bool {
     let syntax = Syntax::new(text);
     let tokens = &syntax.tokens;
-    (tokens.len() == 2 && tokens[0].text == "$" && tokens[1].ident)
+    (tokens.len() == 4
+        && tokens[0].text == "$"
+        && tokens[1].text == "theme"
+        && tokens[2].text == "."
+        && tokens[3].ident)
+        || (tokens.len() == 2 && tokens[0].text == "$" && tokens[1].ident)
         || (tokens.len() == 4
             && tokens[0].ident
             && tokens[1].text == "."
@@ -422,7 +453,7 @@ fn printable(syntax: &Syntax<'_>, m: &Macro) -> bool {
             .parse::<proc_macro2::TokenStream>()
             .is_ok()
         && !syntax.parse(m).statements.is_empty()
-        && valid(syntax, &syntax.parse(m), true)
+        && valid(syntax, &syntax.parse(m), true, false)
 }
 
 /// Applies protocol edits to an immutable source snapshot.

@@ -356,6 +356,9 @@ impl Proxy {
         if !matches!(statement.kind, Kind::Property | Kind::Include) {
             return Ok(None);
         }
+        if let Some(items) = super::themes::members(&syntax, &tree, Some(statement), cursor) {
+            return Ok(Some(items));
+        }
         let word = syntax.word(cursor);
         let before: Vec<_> = syntax.tokens[statement.head.clone()]
             .iter()

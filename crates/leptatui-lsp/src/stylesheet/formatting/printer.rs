@@ -99,6 +99,10 @@ pub(super) fn shift(text: &str, prefix: &str, remove: usize, tab_size: usize) ->
 fn header(syntax: &Syntax<'_>, s: &Statement) -> String {
     let tokens = &syntax.tokens[s.head.clone()];
     let raw = &syntax.text[tokens[0].span.start..tokens.last().unwrap().span.end];
+    if s.kind == Kind::ThemeSelector && comments(raw).is_empty() {
+        let directive = tokens[1].span.end - tokens[0].span.start;
+        return format!("@theme {}", raw[directive..].trim_start());
+    }
     if !comments(raw).is_empty() {
         return raw.into();
     }
@@ -108,7 +112,12 @@ fn header(syntax: &Syntax<'_>, s: &Statement) -> String {
         if (i == 2
             && matches!(
                 s.kind,
-                Kind::Use | Kind::Include | Kind::Mixin | Kind::Media
+                Kind::Use
+                    | Kind::Include
+                    | Kind::Mixin
+                    | Kind::Media
+                    | Kind::ThemePalette
+                    | Kind::ThemeSelector
             ))
             || (s.kind == Kind::Media
                 && (token.text == "and" || previous == "and" || previous == ":"))

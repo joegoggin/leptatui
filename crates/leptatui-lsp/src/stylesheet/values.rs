@@ -10,6 +10,7 @@ use catalog::templates;
 use super::{
     properties, range,
     syntax::{Kind, Syntax},
+    themes,
 };
 use serde_json::{Value, json};
 use std::ops::Range;
@@ -46,19 +47,26 @@ impl Context {
         let tree = syntax.parse(m);
         let (block, statement) = tree.context(cursor);
         let statement = statement?;
-        if !block.declarations || statement.kind != Kind::Property {
-            return None;
-        }
         let head = statement.head.clone();
-        let property = syntax.at(head.start);
-        let category = properties::PROPERTIES.iter().find(|p| p.0 == property)?.1;
-        let colon = syntax.tokens.get(head.start + 1)?;
+        let (property, category, colon_index) =
+            if block.declarations && statement.kind == Kind::Property {
+                let property = syntax.at(head.start);
+                let category = properties::PROPERTIES.iter().find(|p| p.0 == property)?.1;
+                (property, category, head.start + 1)
+            } else if themes::palette_body(&tree, block)
+                && themes::initializer(&syntax, statement, cursor)
+            {
+                (syntax.at(head.start + 1), "Color", head.start + 2)
+            } else {
+                return None;
+            };
+        let colon = syntax.tokens.get(colon_index)?;
         if colon.span.end > cursor {
             return None;
         }
         let mut start = colon.span.end;
         let mut operand = Vec::new();
-        for token in &syntax.tokens[head.start + 2..head.end] {
+        for token in &syntax.tokens[colon_index + 1..head.end] {
             if token.span.start >= cursor {
                 break;
             }

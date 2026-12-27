@@ -2,85 +2,85 @@
 
 Continue from [chapter 11: Documents and media](11-documents-and-media.md).
 
-The notes app uses a single palette. Let's add a theme toggle and
-watch the same views pick up new colors.
+The notes app already has a stylesheet for its root layout. Add dark and light
+palettes there, then give the note heading its own reusable style.
 
-The theme holds the palette colors. Component styles refer to those colors
-by name, so one change can update multiple views.
+## 1. Declare the palettes
 
-Inside `NotesApp` in `src/app.rs`, after providing `Draft` and before its
-`view!`, add:
-
-```rust
-let light = RwSignal::new(false);
-let theme = RwSignal::new(
-    ThemeVariables::new()
-        .color("text", Color::White)
-        .color("surface", Color::Black),
-);
-provide_context(theme.read_only());
-```
-
-In `src/layouts/root/style.rs`, remove `H1 { fg: Color::LightCyan; }`;
-we will style the heading through a reusable mixin below. Add these declarations
-inside the existing `.notes-shell` rule, keeping its layout rules:
+Open `src/layouts/root/style.rs`. Inside `use_root_layout_styles()`, paste
+the following at the top of the existing `stylesheet! { ... }` block, before
+the `A:active` rule.
 
 ```rust
-fg: theme_color("text");
-bg: theme_color("surface");
+@theme (system);
+
+@theme dark {
+    $text: Color::White;
+    $surface: Color::Black;
+}
+
+@theme light {
+    $text: Color::Black;
+    $surface: Color::White;
+}
 ```
 
-In `src/app.rs`, add the following button after Preview in the navigation `Div`:
+`@theme (system);` selects the palette matching your OS appearance. The app
+uses the first palette, `dark`, if it cannot read that preference. To pick a
+fixed palette, replace that directive with `@theme (dark);` or
+`@theme (light);`.
+
+## 2. Apply the colors to the notes layout
+
+In the same `stylesheet!` block, replace the existing `.notes-shell` rule
+with the following. The two new lines read colors from the active palette.
+The padding and responsive layout come from the previous chapter.
 
 ```rust
-<Button on_press=move || {
-    light.update(|value| *value = !*value);
-    let (text, surface) = if light.get_untracked() {
-        (Color::Black, Color::White)
-    } else {
-        (Color::White, Color::Black)
-    };
-    theme.set(ThemeVariables::new().color("text", text).color("surface", surface));
-}>"Toggle theme"</Button>
+.notes-shell {
+    fg: $theme.text;
+    bg: $theme.surface;
+    padding: TuiSpacing::uniform(1);
+
+    &__actions {
+        display: Display::Flex;
+        gap: Axes::all(Length::cells(1.0));
+
+        @media (max-width: 60) {
+            flex_direction: FlexDirection::Column;
+        }
+    }
+}
 ```
 
-Styles resolve variables while rendering, so descendants repaint without
-changing their component code. For fixed themes, provide a plain
-`ThemeVariables` instead of its read signal.
-The separate library example is `cargo run --example theme_switcher`.
+Leave the `A:active` and `Button:focus` rules in place. Remove this heading rule
+from the same stylesheet. You'll register it in the heading component in
+the next steps.
 
-## Variables, mixins, and imports
+```rust
+H1 { fg: Color::LightCyan; }
+```
 
-Local `$variables` avoid repeating values; `@mixin` defines reusable
-declarations. Helpers returning only variables and mixins produce a
-`StyleModule`, which another stylesheet imports with `@use`.
+## 3. Move the heading into its own module
 
-The heading now needs room for a stylesheet. Move
-`src/layouts/root/components/note_heading.rs` to
-`src/layouts/root/components/note_heading/mod.rs`. Move the file rather than
-copying it so Rust has a single definition for the module. The parent module
-still declares `mod note_heading;`, and the heading is still available.
+Create the directory `src/layouts/root/components/note_heading/`. Move
+`src/layouts/root/components/note_heading.rs` into it and rename the file to
+`component.rs`. The original `note_heading.rs` should be gone after the move.
 
-Create these empty files, including any directories they need.
-
-- `src/layouts/root/components/note_heading/component.rs`
-- `src/layouts/root/components/note_heading/style.rs`
-
-Add the following to `src/layouts/root/components/note_heading/mod.rs`.
+In that directory, create `mod.rs` with these contents. The existing
+`mod note_heading;` in `src/layouts/root/components/mod.rs` will load this file.
 
 ```rust
 mod component;
 mod style;
+
+pub(in crate::layouts::root) use component::NoteHeading;
 ```
 
-Put `note_styles() -> StyleModule` and `use_note_heading_styles()` in the new
-`style.rs`. The first helper defines the reusable accent variable and heading
-mixin; the second imports it with `@use note_styles as notes` and applies
-`@include notes.heading` to `H1`. Call `use_note_heading_styles()` during
-`NoteHeading` setup in `component.rs`. Keep the `text` prop unchanged.
-The complete files below include both helpers and the module facade.
+## 4. Define and import the heading mixin
 
-Fill in `src/layouts/root/components/note_heading/style.rs` with these contents.
+Create `src/layouts/root/components/note_heading/style.rs` with the following
+contents.
 
 ```rust
 use leptatui::prelude::*;
@@ -88,6 +88,7 @@ use leptatui::prelude::*;
 fn note_styles() -> StyleModule {
     stylesheet! {
         $accent: Color::LightCyan;
+
         @mixin heading {
             fg: $accent;
             modifier: Modifier::BOLD;
@@ -95,15 +96,26 @@ fn note_styles() -> StyleModule {
     }
 }
 
-pub(super) fn use_note_heading_styles() {
+pub(super) fn use_note_heading_styles() -> () {
     stylesheet! {
         @use note_styles as notes;
+
         H1 { @include notes.heading; }
     };
 }
 ```
 
-Fill in `src/layouts/root/components/note_heading/component.rs` with these contents.
+The first `stylesheet!` returns a `StyleModule` containing the local
+`$accent` variable and `heading` mixin. The second imports the module under
+the alias `notes`, then uses `@include notes.heading;` to apply both
+declarations to `H1`.
+
+## 5. Register the stylesheet from the component
+
+Open `src/layouts/root/components/note_heading/component.rs`, the file you
+moved in step 3. Add the import below the prelude import and call
+`use_note_heading_styles()` before `view!`. The complete component looks
+like this.
 
 ```rust
 use leptatui::prelude::*;
@@ -113,24 +125,28 @@ use super::style::use_note_heading_styles;
 #[component]
 pub(in crate::layouts::root) fn NoteHeading(#[prop(into)] text: String) -> impl IntoView {
     use_note_heading_styles();
+
     view! { <H1>{text}</H1> }
 }
 ```
 
-Now replace the contents of
-`src/layouts/root/components/note_heading/mod.rs` with the module
-declarations and re-export below. The layout can keep importing the
-heading from the same module.
+## Try the theme
 
-```rust
-mod component;
-mod style;
+Run the notes app from your project directory.
 
-pub(in crate::layouts::root) use component::NoteHeading;
+```sh
+cargo run
 ```
 
-Run `cargo run`. Tab to the theme button and press Enter twice. The colors
-should switch and then switch back while your draft stays in place.
+1. Type a line into the draft.
+2. Tab to **Preview** and press Enter.
+3. Switch your OS between light and dark while the app is running. On systems
+   that report appearance changes, the layout colors switch while Preview
+   stays open and still shows the draft you typed. The heading uses the
+   bold cyan style from the mixin.
+
+In the Leptatui repository, run `cargo run --example theme_switcher` to see
+how a button can select a palette by name.
 
 Nested rules express descendant selectors. `&:focus`, `&:active`, `&:insert`,
 `&:visual`, and `&:visited` combine supported states with the containing
@@ -151,7 +167,7 @@ Run `stylesheet_imports`, `style_cascade_showcase`, or
 ## Complete files for this chapter
 
 Create or replace only the files listed below; retain all other files from
-the previous chapter. Keep the Cargo manifest from [chapter 1](01-getting-started.md).
+the previous chapter, including its Cargo manifest.
 
 Delete these superseded files: `src/layouts/root/components/note_heading.rs`.
 
@@ -215,6 +231,7 @@ pub(crate) fn NotesApp() -> impl IntoView {
         }
         KeyControl::Pass
     });
+
     let title = RwSignal::new(String::from("First note"));
     let body = RwSignal::new(String::from("Learn to build a terminal application."));
     let status = RwSignal::new(String::from("Editing"));
@@ -225,29 +242,12 @@ pub(crate) fn NotesApp() -> impl IntoView {
         status,
     });
 
-    let light = RwSignal::new(false);
-    let theme = RwSignal::new(
-        ThemeVariables::new()
-            .color("text", Color::White)
-            .color("surface", Color::Black),
-    );
-    provide_context(theme.read_only());
-
     view! {
         <Router initial_path="/edit">
             <RootLayout>
                 <Div class="notes-shell__actions">
                     <A href="/edit">"Edit"</A>
                     <A href="/preview">"Preview"</A>
-                    <Button on_press=move || {
-                        light.update(|value| *value = !*value);
-                        let (text, surface) = if light.get_untracked() {
-                            (Color::Black, Color::White)
-                        } else {
-                            (Color::White, Color::Black)
-                        };
-                        theme.set(ThemeVariables::new().color("text", text).color("surface", surface));
-                    }>"Toggle theme"</Button>
                     <A href="/notes/1?line=3">"Note details"</A>
                     <A href="/notes/abc">"Invalid note"</A>
                     <A href="/required-file">"Read note.md"</A>
@@ -277,6 +277,7 @@ use super::style::use_note_heading_styles;
 #[component]
 pub(in crate::layouts::root) fn NoteHeading(#[prop(into)] text: String) -> impl IntoView {
     use_note_heading_styles();
+
     view! { <H1>{text}</H1> }
 }
 ```
@@ -298,6 +299,7 @@ use leptatui::prelude::*;
 fn note_styles() -> StyleModule {
     stylesheet! {
         $accent: Color::LightCyan;
+
         @mixin heading {
             fg: $accent;
             modifier: Modifier::BOLD;
@@ -305,9 +307,10 @@ fn note_styles() -> StyleModule {
     }
 }
 
-pub(super) fn use_note_heading_styles() {
+pub(super) fn use_note_heading_styles() -> () {
     stylesheet! {
         @use note_styles as notes;
+
         H1 { @include notes.heading; }
     };
 }
@@ -320,16 +323,31 @@ use leptatui::prelude::*;
 
 pub(super) fn use_root_layout_styles() {
     stylesheet! {
+        @theme (system);
+
+        @theme dark {
+            $text: Color::White;
+            $surface: Color::Black;
+        }
+
+        @theme light {
+            $text: Color::Black;
+            $surface: Color::White;
+        }
+
         A:active { fg: Color::LightGreen; }
+
         Button:focus { fg: Color::Yellow; }
 
         .notes-shell {
-            fg: theme_color("text");
-            bg: theme_color("surface");
+            fg: $theme.text;
+            bg: $theme.surface;
             padding: TuiSpacing::uniform(1);
+
             &__actions {
                 display: Display::Flex;
                 gap: Axes::all(Length::cells(1.0));
+
                 @media (max-width: 60) {
                     flex_direction: FlexDirection::Column;
                 }

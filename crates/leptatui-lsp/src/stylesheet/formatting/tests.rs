@@ -267,3 +267,14 @@ fn directive_comments_and_crlf() {
     assert_eq!(after, "stylesheet! {\r\n    H1 { fg: Color::Red; }\r\n}");
     assert_eq!(formatted(&after), after);
 }
+
+#[test]
+fn named_themes_round_trip() {
+    let source = "stylesheet!{@theme(system);@theme dark{$text:Color::White;} @theme light{$text:Color::Black;} Text{fg:$ theme . text;}}";
+    let result = formatted(source);
+    assert!(result.contains("@theme (system);"), "{result}");
+    assert!(result.contains("$text: Color::White;"), "{result}");
+    assert!(result.contains("fg: $theme.text;"), "{result}");
+    assert_eq!(formatted(&result), result);
+    assert!(crate::stylesheet::diagnostics::diagnostics(&result).is_empty());
+}

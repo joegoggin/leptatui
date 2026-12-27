@@ -15,6 +15,20 @@ use quote::quote;
 pub(super) fn references(input: TokenStream) -> TokenStream {
     let leptatui = crate::crate_path::leptatui();
     let tokens: Vec<_> = input.into_iter().collect();
+    let palettes: Vec<_> = tokens
+        .windows(4)
+        .filter_map(|tokens| match tokens {
+            [
+                at,
+                TokenTree::Ident(directive),
+                TokenTree::Ident(name),
+                TokenTree::Group(body),
+            ] if punct(at, '@') && directive == "theme" && body.delimiter() == Delimiter::Brace => {
+                Some(name)
+            }
+            _ => None,
+        })
+        .collect();
     let mut output = TokenStream::new();
     let mut index = 0;
     while index < tokens.len() {
@@ -38,6 +52,20 @@ pub(super) fn references(input: TokenStream) -> TokenStream {
             while index < tokens.len() && !punct(&tokens[index], ';') {
                 index += 1;
             }
+        } else if punct(&tokens[index], '@')
+            && matches!(tokens.get(index + 1), Some(TokenTree::Ident(name)) if name == "theme")
+            && let Some(TokenTree::Group(group)) = tokens.get(index + 2)
+            && group.delimiter() == Delimiter::Parenthesis
+        {
+            let selector = group.stream();
+            let mut parts = selector.clone().into_iter();
+            let builtin = matches!(parts.next(), Some(TokenTree::Ident(name))
+                if name == "system" || palettes.contains(&&name))
+                && parts.next().is_none();
+            if !selector.is_empty() && !builtin {
+                output.extend(quote! {if false {let _ = {#selector};}});
+            }
+            index += 2;
         } else if let TokenTree::Ident(name) = &tokens[index]
             && tokens.get(index + 1).is_some_and(|t| punct(t, ':'))
         {

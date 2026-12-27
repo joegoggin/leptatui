@@ -143,6 +143,9 @@ impl Proxy {
                     cursor,
                     self.snippets,
                 ));
+                extras.extend(crate::stylesheet::themes::expression_completions(
+                    text, cursor,
+                ));
                 for item in &mut extras {
                     item["data"]["revision"] = json!(revision);
                 }

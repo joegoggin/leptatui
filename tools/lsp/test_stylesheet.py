@@ -48,6 +48,43 @@ class StylesheetEditorTests(unittest.TestCase):
         for name in ['foreground', 'padding', 'display', 'grid_row', 'z_index']:
             self.assertIn(name, {item['label'] for item in items})
 
+    def test_named_theme_completions_compile(self):
+        source = self.styled(
+            'stylesheet! { @th (sys); @theme dark { $text: Color::Wh; $surface: Color::Black; } '
+            '@theme light { $text: Color::Black; $surface: Color::White; } '
+            'H1 { fg: $theme.te; bg: $theme.su; } };')
+        for label, needle in [('theme', '@th'), ('system', '(sys'), ('Color::White', 'Color::Wh'),
+                              ('text', '$theme.te'), ('surface', '$theme.su')]:
+            item = self.completion_item(label, source, needle)
+            source = self.apply_completion(source, item)
+        self.check_source(source)
+
+    def test_theme_directive_templates_compile(self):
+        import re
+        for label, body in [('theme (system);', '@theme dark {} @th'),
+                            ('theme palette { … }', '@theme (system); @th')]:
+            source = self.styled('stylesheet! { ' + body + ' };')
+            item = self.completion_item(label, source, body)
+            edit = item['textEdit']
+            edit['newText'] = re.sub(r'\$\{1:([^}]*)\}', r'\1', edit['newText']).replace('$0', '')
+            self.check_source(self.apply_completion(source, item))
+
+    def test_fixed_theme_selector_completion_compiles(self):
+        source = self.styled(
+            'stylesheet! { @theme (se); @theme dark { $text: Color::White; } '
+            '@theme sepia { $text: Color::Yellow; } H1 { fg: $theme.text; } };')
+        item = self.completion_item('sepia', source, '@theme (se')
+        self.check_source(self.apply_completion(source, item))
+        empty_selector = source.replace('(se)', '()')
+        self.assertTrue({'dark', 'sepia', 'system'} <= self.completions('@theme (', empty_selector))
+
+    def test_theme_expressions_keep_rust_completions(self):
+        source = self.styled(
+            'let active_theme = RwSignal::new("dark"); '
+            'stylesheet! { @theme (active_theme.read_only()); @theme dark { $text: Color::Red; } };')
+        self.assertIn('read_only', self.completions('active_theme.read_', source))
+        self.assertIn('Red', self.completions('$text: Color::', source))
+
     def test_expected_values_merge_and_compile(self):
         # Compile every advertised template, not just an independently maintained sample.
         properties = ['fg', 'bg', 'modifier', 'borders', 'border_type', 'padding',
@@ -353,6 +390,13 @@ class RenamedStylesheetEditorTests(unittest.TestCase):
         item = self.completion_item('padding', source, 'H1 { pa')
         self.assertEqual(item['textEdit']['newText'], 'padding: ;')
         self.assertNotIn('command', item)
+
+    def test_theme_reference_inserts_literal_dollar(self):
+        source = ('use terminal_ui::prelude::*; fn main() { '
+                  'terminal_ui::stylesheet! { @theme dark { $text: Color::White; } H1 { fg: th; } }; }')
+        item = self.completion_item('$theme.', source, 'fg: th')
+        self.assertEqual(item['insertTextFormat'], 1)
+        self.assertIn('fg: $theme.;', self.apply_completion(source, item))
 
     def test_unqualified_constructor_compiles_with_imports(self):
         import subprocess

@@ -29,6 +29,7 @@ mod properties;
 mod root;
 mod rule;
 mod selector;
+mod theme;
 mod value;
 mod variable;
 

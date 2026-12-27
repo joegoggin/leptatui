@@ -6,7 +6,7 @@
 use proc_macro2::TokenStream;
 use quote::quote;
 use syn::{
-    Expr, Result, Token,
+    Expr, Ident, Result, Token,
     parse::{Parse, ParseStream},
 };
 
@@ -21,6 +21,7 @@ pub(super) enum StyleValue {
     Expr(Expr),
     /// Reference to a stylesheet variable.
     Variable(VariableRef),
+    Theme(Ident),
     /// Reference to a variable from an imported stylesheet module.
     ImportedVariable(ImportedVariableRef),
 }
@@ -106,6 +107,17 @@ impl Parse for StyleValue {
             return Ok(Self::ImportedVariable(input.parse()?));
         }
 
+        let fork = input.fork();
+        if fork.parse::<Token![$]>().is_ok()
+            && fork.parse::<Ident>().is_ok_and(|name| name == "theme")
+            && fork.peek(Token![.])
+        {
+            input.parse::<Token![$]>()?;
+            input.parse::<Ident>()?;
+            input.parse::<Token![.]>()?;
+            return Ok(Self::Theme(input.parse()?));
+        }
+
         if input.peek(Token![$]) {
             return Ok(Self::Variable(input.parse()?));
         }
@@ -138,6 +150,17 @@ impl StyleValue {
         match self {
             Self::Expr(value) => Ok(quote! { #value }),
             Self::Variable(variable) => variable.expand(variables),
+            Self::Theme(name) => {
+                if !matches!(kind, StyleValueKind::Color) {
+                    return Err(syn::Error::new_spanned(
+                        name,
+                        "theme references require a color property",
+                    ));
+                }
+                let path = crate::crate_path::leptatui();
+                let name = name.to_string();
+                Ok(quote!(#path::theme_color(#name)))
+            }
             Self::ImportedVariable(variable) => expand_imported_variable(variable, imports, kind),
         }
     }

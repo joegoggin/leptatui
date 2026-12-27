@@ -21,6 +21,7 @@ pub(crate) mod formatting;
 pub(crate) mod imports;
 mod proxy;
 pub(crate) mod syntax;
+pub(crate) mod themes;
 pub(crate) mod values;
 use syntax::{Kind, Syntax};
 
@@ -62,6 +63,19 @@ pub(crate) fn complete(text: &str, cursor: usize, snippets: bool) -> Option<Vec<
     }
     let tree = syntax.parse(m);
     let (block, statement) = tree.context(cursor);
+    if let Some(items) = themes::members(&syntax, &tree, statement, cursor) {
+        return Some(items);
+    }
+    if statement.is_some_and(|s| s.kind == Kind::ThemeSelector) {
+        return None;
+    }
+    if themes::palette_body(&tree, block) {
+        return if statement.is_some_and(|s| themes::initializer(&syntax, s, cursor)) {
+            None
+        } else {
+            Some(Vec::new())
+        };
+    }
     let word = syntax.word(cursor);
     let prefix = &text[word.start..cursor];
     let previous: Vec<_> = syntax
@@ -123,6 +137,20 @@ pub(crate) fn complete(text: &str, cursor: usize, snippets: bool) -> Option<Vec<
         } else {
             "variable"
         };
+        if kind == "variable"
+            && themes::color_property(&syntax, statement).is_some_and(|s| {
+                syntax.at(s.head.start + 2) == "$"
+                    && syntax.tokens[s.head.start + 2].span.end <= word.start
+                    && previous.last().is_some_and(|(i, _)| *i == s.head.start + 2)
+            })
+        {
+            let insert = if text[word.end..].trim_start().starts_with('.') {
+                "theme"
+            } else {
+                "theme."
+            };
+            add("theme", insert.into(), "Active theme palette", 9);
+        }
         for symbol in symbols(text)
             .into_iter()
             .filter(|s| s.scope == m.open && s.declaration && s.kind == kind)
@@ -174,6 +202,64 @@ pub(crate) fn complete(text: &str, cursor: usize, snippets: bool) -> Option<Vec<
         } else {
             vec!["include", "media"]
         };
+        if std::ptr::eq(block, &tree)
+            && tree
+                .statements
+                .iter()
+                .filter(|s| {
+                    s.span.start < word.start
+                        && statement.is_none_or(|current| !std::ptr::eq(*s, current))
+                })
+                .all(|s| matches!(s.kind, Kind::Use | Kind::ThemePalette | Kind::ThemeSelector))
+            && tree
+                .statements
+                .iter()
+                .filter(|s| {
+                    s.span.start >= cursor
+                        && statement.is_none_or(|current| !std::ptr::eq(*s, current))
+                })
+                .all(|s| s.kind != Kind::Use)
+        {
+            add(
+                "theme",
+                "theme".into(),
+                "Declare or select a stylesheet theme",
+                14,
+            );
+            let has_header_suffix = statement.is_some_and(|s| {
+                syntax.tokens[s.head.clone()]
+                    .iter()
+                    .any(|t| t.span.start >= word.end)
+                    || s.body.is_some()
+            });
+            if !has_header_suffix {
+                if !tree
+                    .statements
+                    .iter()
+                    .any(|s| s.kind == Kind::ThemeSelector)
+                {
+                    add(
+                        "theme (system);",
+                        if text[word.end..].trim_start().starts_with(';') {
+                            "theme (system)".into()
+                        } else {
+                            "theme (system);".into()
+                        },
+                        "Follow OS appearance",
+                        15,
+                    );
+                }
+                if !text[word.end..].trim_start().starts_with(';') {
+                    let name = if snippets { "${1:palette}" } else { "palette" };
+                    add(
+                        "theme palette { … }",
+                        format!("theme {name} {{ {slot} }}"),
+                        "Declare a named color palette",
+                        15,
+                    );
+                }
+            }
+        }
         for name in directives {
             add(name, name.into(), "Stylesheet directive", 14);
         }
@@ -534,7 +620,19 @@ pub(crate) fn symbols(text: &str) -> Vec<Symbol> {
         let tree = syntax.parse(m);
         let mut statements = Vec::new();
         tree.walk(&mut statements);
+        let palettes: Vec<_> = tree
+            .statements
+            .iter()
+            .filter(|s| s.kind == Kind::ThemePalette)
+            .filter_map(|s| s.body.as_ref())
+            .collect();
         for s in statements {
+            if palettes
+                .iter()
+                .any(|body| body.span.contains(&s.span.start))
+            {
+                continue;
+            }
             let name_index = match s.kind {
                 Kind::Variable => Some(s.head.start + 1),
                 Kind::Mixin => Some(s.head.start + 2),
@@ -580,6 +678,9 @@ pub(crate) fn symbols(text: &str) -> Vec<Symbol> {
             };
             let mut i = value_start;
             while i < s.head.end {
+                if syntax.at(i) == "$" && syntax.at(i + 1) == "theme" && syntax.at(i + 2) == "." {
+                    break;
+                }
                 if syntax.tokens[i].ident
                     && syntax.at(i + 1) == "."
                     && (s.kind == Kind::Include || syntax.at(i + 2) == "$")

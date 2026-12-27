@@ -43,12 +43,35 @@ fn block_diagnostics(
     class: bool,
     output: &mut Vec<Value>,
 ) {
+    let mut palettes = HashSet::new();
+    let mut colors = HashSet::new();
+    let mut selector = false;
     for s in &block.statements {
         let start = s.head.start;
         let first = syntax.at(start);
         let span = syntax.tokens[start].span.clone();
         let mut error = None;
         match s.kind {
+            _ if parent == Some(Kind::ThemePalette) && s.kind != Kind::Variable =>
+                error = Some("@theme palettes may only contain color variables".into()),
+            Kind::Variable if parent == Some(Kind::ThemePalette) => {
+                if !colors.insert(syntax.at(start + 1)) {
+                    error = Some("duplicate @theme color".into());
+                }
+            }
+            Kind::ThemePalette if parent.is_some() => error = Some("@theme requires the stylesheet root".into()),
+            Kind::ThemePalette if s.body.is_none() => error = Some("expected @theme palette block".into()),
+            Kind::ThemePalette if !palettes.insert(syntax.at(start + 2)) => error = Some("duplicate @theme palette".into()),
+            Kind::ThemeSelector => {
+                if parent.is_some() {
+                    error = Some("@theme requires the stylesheet root".into());
+                } else if selector {
+                    error = Some("duplicate @theme selector".into());
+                } else if !block.statements.iter().any(|s| s.kind == Kind::ThemePalette) {
+                    error = Some("@theme selector requires a palette".into());
+                }
+                selector = true;
+            }
             Kind::Property=>{
                 if !block.declarations {error=Some("style declarations require a selector or mixin block".to_owned());}
                 else if !properties::PROPERTIES.iter().any(|p|p.0==first) {error=Some(format!("unsupported stylesheet declaration `{first}`"));}
@@ -74,7 +97,7 @@ fn block_diagnostics(
         }
         if matches!(
             s.kind,
-            Kind::Property | Kind::Variable | Kind::Include | Kind::Use
+            Kind::Property | Kind::Variable | Kind::Include | Kind::Use | Kind::ThemeSelector
         ) && !s.terminated
         {
             output.push(diagnostic(

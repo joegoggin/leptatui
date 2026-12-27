@@ -1,53 +1,6 @@
-//! Context-backed light/dark theme switching example.
+//! Named light and dark palettes with signal-based switching.
 
 use leptatui::prelude::*;
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-/// Active theme mode selected by the demo.
-enum ThemeMode {
-    /// Light color palette.
-    Light,
-    /// Dark color palette.
-    Dark,
-}
-
-impl ThemeMode {
-    /// Returns the opposite theme mode.
-    ///
-    /// # Returns
-    ///
-    /// A [`ThemeMode`] containing the next selected mode.
-    fn toggle(self) -> Self {
-        match self {
-            Self::Light => Self::Dark,
-            Self::Dark => Self::Light,
-        }
-    }
-
-    /// Builds the theme variables for this mode.
-    ///
-    /// # Returns
-    ///
-    /// A [`ThemeVariables`] value containing colors for stylesheet resolution.
-    fn variables(self) -> ThemeVariables {
-        match self {
-            Self::Light => ThemeVariables::new()
-                .color("text", Color::Black)
-                .color("muted", Color::DarkGray)
-                .color("surface", Color::White)
-                .color("accent", Color::Blue)
-                .color("focus_text", Color::Black)
-                .color("focus_surface", Color::Yellow),
-            Self::Dark => ThemeVariables::new()
-                .color("text", Color::White)
-                .color("muted", Color::Gray)
-                .color("surface", Color::Black)
-                .color("accent", Color::LightCyan)
-                .color("focus_text", Color::Black)
-                .color("focus_surface", Color::LightCyan),
-        }
-    }
-}
 
 /// Renders the currently active theme mode.
 ///
@@ -56,9 +9,9 @@ impl ThemeMode {
 /// A [`View`] containing the active theme status text.
 #[component]
 fn ThemeStatus() -> impl IntoView {
-    let mode = expect_context::<ReadSignal<ThemeMode>>();
+    let mode = expect_context::<ReadSignal<&'static str>>();
 
-    view! { <Text class="theme-status">{format!("Active theme: {:?}", mode.get())}</Text> }
+    view! { <Text class="theme-status">{format!("Active theme: {}", mode.get())}</Text> }
 }
 
 /// Renders the interactive theme switching demo.
@@ -68,23 +21,31 @@ fn ThemeStatus() -> impl IntoView {
 /// A [`View`] containing themed content and toggle controls.
 #[component]
 fn ThemeDemo() -> impl IntoView {
-    let mode = RwSignal::new(ThemeMode::Light);
-    let theme = RwSignal::new(ThemeMode::Light.variables());
-
+    let mode = RwSignal::new("light");
     provide_context(mode.read_only());
-    provide_context(theme.read_only());
 
     stylesheet! {
-        $text: theme_color("text");
-        $muted: theme_color("muted");
-        $surface: theme_color("surface");
-        $accent: theme_color("accent");
-        $focus_text: theme_color("focus_text");
-        $focus_surface: theme_color("focus_surface");
+        @theme (mode.read_only());
+        @theme light {
+            $text: Color::Black;
+            $muted: Color::DarkGray;
+            $surface: Color::White;
+            $accent: Color::Blue;
+            $focus_text: Color::Black;
+            $focus_surface: Color::Yellow;
+        }
+        @theme dark {
+            $text: Color::White;
+            $muted: Color::Gray;
+            $surface: Color::Black;
+            $accent: Color::LightCyan;
+            $focus_text: Color::Black;
+            $focus_surface: Color::LightCyan;
+        }
 
         .app-panel {
-            fg: $text;
-            bg: $surface;
+            fg: $theme.text;
+            bg: $theme.surface;
             border_type: BorderType::Rounded;
             padding: TuiSpacing::uniform(1);
 
@@ -92,12 +53,12 @@ fn ThemeDemo() -> impl IntoView {
                 padding: TuiSpacing::ZERO;
             }
 
-            .title { fg: $accent; modifier: Modifier::BOLD; }
-            .theme-status { fg: $text; }
-            .body { fg: $muted; }
+            .title { fg: $theme.accent; modifier: Modifier::BOLD; }
+            .theme-status { fg: $theme.text; }
+            .body { fg: $theme.muted; }
             .theme-button {
-                fg: $text;
-                bg: $surface;
+                fg: $theme.text;
+                bg: $theme.surface;
 
                 @media (max-width: 60) {
                     padding: TuiSpacing::ZERO;
@@ -107,8 +68,8 @@ fn ThemeDemo() -> impl IntoView {
 
             Button {
                 &:focus {
-                    fg: $focus_text;
-                    bg: $focus_surface;
+                    fg: $theme.focus_text;
+                    bg: $theme.focus_surface;
                     modifier: Modifier::BOLD;
                     border_type: BorderType::Thick;
                 }
@@ -130,15 +91,14 @@ fn ThemeDemo() -> impl IntoView {
                 <Text class="title">"Theme variables"</Text>
                 <ThemeStatus />
                 <Text class="body">
-                    "The same stylesheet resolves against the active context theme."
+                    "The same stylesheet resolves against the selected palette."
                 </Text>
                 <Div class="controls">
                     <Button
                         class="theme-button"
                         on_press=move || {
-                            mode.update(|mode| {
-                                *mode = mode.toggle();
-                                theme.set(mode.variables());
+                            mode.update(|current| {
+                                *current = if *current == "light" { "dark" } else { "light" };
                             });
                             AppControl::Continue
                         }

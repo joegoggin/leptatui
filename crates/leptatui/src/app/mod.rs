@@ -42,6 +42,35 @@ pub(crate) use root::{EventOutcome, LayoutMode};
 pub(crate) use wakeup::redraw_test_lock;
 pub(crate) use wakeup::{request_redraw, subscribe_redraws};
 
+tokio::task_local! {
+    static SYSTEM_APPEARANCE: (&'static str, std::cell::Cell<bool>);
+}
+
+pub(crate) fn system_appearance() -> &'static str {
+    SYSTEM_APPEARANCE
+        .try_with(|(mode, used)| {
+            used.set(true);
+            *mode
+        })
+        .unwrap_or("")
+}
+
+async fn detect_system_appearance() -> Option<&'static str> {
+    tokio::task::spawn_blocking(dark_light::detect)
+        .await
+        .ok()?
+        .ok()
+        .map(appearance_name)
+}
+
+fn appearance_name(mode: dark_light::Mode) -> &'static str {
+    match mode {
+        dark_light::Mode::Dark => "dark",
+        dark_light::Mode::Light => "light",
+        dark_light::Mode::Unspecified => "",
+    }
+}
+
 use event::next_events;
 use render::draw_root;
 use terminal::{PanicHookGuard, TerminalSession};
@@ -266,6 +295,13 @@ where
         session: &mut TerminalSession,
         panic_hook: &PanicHookGuard,
     ) -> Result<()> {
+        let mut appearance = detect_system_appearance().await.unwrap_or("");
+        let mut uses_system_appearance = false;
+        let mut appearance_poll = tokio::time::interval_at(
+            tokio::time::Instant::now() + Duration::from_secs(1),
+            Duration::from_secs(1),
+        );
+        appearance_poll.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
         let mut redraw_requests = subscribe_redraws();
         let mut should_draw = true;
         let mut next_layout = LayoutMode::Recompute;
@@ -288,15 +324,19 @@ where
                     LayoutMode::Recompute
                 };
                 let visited_links = self.visited_links.clone();
-                visited_links.with(|| {
-                    draw_root(
-                        &mut self.root,
-                        &mut session.terminal,
-                        &session.terminal_images,
-                        &self.handle,
-                        &self.standalone_screens,
-                        layout,
-                    )
+                SYSTEM_APPEARANCE.sync_scope((appearance, std::cell::Cell::new(false)), || {
+                    let result = visited_links.with(|| {
+                        draw_root(
+                            &mut self.root,
+                            &mut session.terminal,
+                            &session.terminal_images,
+                            &self.handle,
+                            &self.standalone_screens,
+                            layout,
+                        )
+                    });
+                    uses_system_appearance |= SYSTEM_APPEARANCE.with(|(_, used)| used.get());
+                    result
                 })?;
                 last_viewport = Some(viewport);
                 should_draw = false;
@@ -304,6 +344,15 @@ where
             }
 
             tokio::select! {
+                _ = appearance_poll.tick(), if uses_system_appearance => {
+                    if let Some(new_appearance) = detect_system_appearance().await
+                        && new_appearance != appearance
+                    {
+                        appearance = new_appearance;
+                        should_draw = true;
+                        next_layout = LayoutMode::Recompute;
+                    }
+                }
                 events = &mut event_poll => {
                     let events = events?;
                     let had_events = !events.is_empty();
@@ -435,6 +484,134 @@ mod tests {
     use crate::{button, text, view::ComponentView};
 
     use super::*;
+
+    #[test]
+    fn named_system_theme_preserves_the_active_route_and_draft() -> Result<()> {
+        use crate::prelude::*;
+        use ratatui::{Terminal, backend::TestBackend};
+
+        #[component]
+        fn ThemedText() -> impl IntoView {
+            stylesheet! {
+                Text { fg: $theme.text; bg: $theme.surface; }
+            };
+            view! { <Text>"Scoped"</Text> }
+        }
+
+        #[component]
+        fn ThemeNav() -> impl IntoView {
+            let navigate = use_navigate();
+            use_key_event(KeyEventKind::Press, move |key| {
+                if key.code == KeyCode::Char('n') {
+                    navigate("/draft", NavigateOptions::default());
+                    return KeyControl::Handled;
+                }
+                KeyControl::Pass
+            });
+            view! { <Text>"Navigation"</Text> }
+        }
+
+        #[component]
+        fn RoutedDraft() -> impl IntoView {
+            let draft = RwSignal::new("Empty");
+            use_key_event(KeyEventKind::Press, move |key| {
+                if key.code == KeyCode::Char('d') {
+                    draft.set("Draft");
+                    return KeyControl::Handled;
+                }
+                KeyControl::Pass
+            });
+            stylesheet! {
+                Text { fg: $theme.text; bg: $theme.surface; }
+            };
+            view! { <Text>{draft}</Text> }
+        }
+
+        #[component]
+        fn ScopedTheme() -> impl IntoView {
+            stylesheet! {
+                @theme fixed {
+                    $text: Color::Green;
+                    $surface: Color::Blue;
+                }
+            };
+            view! { <ThemedText /> }
+        }
+
+        #[component]
+        fn SystemTheme(mounts: Rc<Cell<usize>>) -> impl IntoView {
+            let mounts = mounts.get();
+            Cell::set(&mounts, Cell::get(&mounts) + 1);
+            stylesheet! {
+                @theme (system);
+                @theme dark {
+                    $text: Color::White;
+                    $surface: Color::Black;
+                }
+                @theme light {
+                    $text: Color::Black;
+                    $surface: Color::White;
+                }
+            };
+            view! {
+                <Router initial_path="/">
+                    <Div>
+                        <ThemeNav />
+                        <Routes fallback={|| text("Missing")}>
+                            <Route path="/" view={|| text("Home")} />
+                            <Route path="/draft" view=RoutedDraft />
+                        </Routes>
+                        <ScopedTheme />
+                    </Div>
+                </Router>
+            }
+        }
+
+        let mounts = Rc::new(Cell::new(0));
+        let counter = mounts.clone();
+        let mut root = view! { <SystemTheme mounts=counter /> }.into_view();
+        let mut terminal = Terminal::new(TestBackend::new(14, 4))?;
+        let mut draw = |root: &mut AnyView, mode| -> Result<()> {
+            let mut result = Ok(());
+            terminal.draw(|frame| {
+                result = SYSTEM_APPEARANCE
+                    .sync_scope((mode, Cell::new(false)), || AppRoot::render(root, frame));
+            })?;
+            result
+        };
+        for key in ['n', 'd'] {
+            draw(&mut root, "")?;
+            AppRoot::handle_event(
+                &mut root,
+                Event::Key(KeyEvent::new(KeyCode::Char(key), KeyModifiers::NONE)),
+            )?;
+        }
+
+        for (mode, fg, bg) in [
+            ("", Color::White, Color::Black),
+            ("light", Color::Black, Color::White),
+            ("dark", Color::White, Color::Black),
+        ] {
+            let mut result = Ok(());
+            terminal.draw(|frame| {
+                result = SYSTEM_APPEARANCE.sync_scope((mode, Cell::new(false)), || {
+                    AppRoot::render(&mut root, frame)
+                });
+            })?;
+            result?;
+            let colors: Vec<_> = terminal
+                .backend()
+                .buffer()
+                .content()
+                .iter()
+                .filter(|cell| matches!(cell.symbol(), "D" | "S"))
+                .map(|cell| (cell.fg, cell.bg))
+                .collect();
+            assert_eq!(colors, [(fg, bg), (Color::Green, Color::Blue)]);
+        }
+        assert_eq!(Cell::get(&mounts), 1);
+        Ok(())
+    }
 
     /// App root that records every event dispatched to the ordinary screen.
     struct EventCountingRoot {
