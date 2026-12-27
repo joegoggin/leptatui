@@ -223,11 +223,12 @@ rust-analyzer's ignored macro list: their expansion supplies the semantic inform
 Run the protocol suite from the repository root:
 
 ```sh
-cargo build -p leptatui-lsp
-python3 tools/lsp/test_view.py
-python3 tools/lsp/test_stylesheet.py
-python3 tools/lsp/test_formatting.py
+cargo test --locked -p leptatui-lsp --features editor-tests --test editor
 ```
+
+Append `-- view`, `-- stylesheet`, `-- renamed`, `-- formatting`, `-- mixed`, or
+`-- lifecycle` to run one suite. The mixed formatting suite runs when
+`leptosfmt` is available.
 
 Use `LEPTATUI_LSP=rust-analyzer` to run the same cases against the native server
 and inspect the gaps covered by the proxy. The suite uses temporary applications

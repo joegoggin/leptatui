@@ -1978,9 +1978,11 @@ name = "leptatui-lsp"
 version = "0.1.0"
 dependencies = [
  "proc-macro2",
+ "regex",
  "rustc_lexer",
  "serde_json",
  "syn 2.0.117",
+ "tempfile",
  "url",
 ]
 
