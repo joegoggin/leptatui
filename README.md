@@ -52,7 +52,6 @@ small notes app one step at a time, then explore specialized features.
 10. [Files and editors](docs/guide/10-files-and-editors.md)
 11. [Documents and media](docs/guide/11-documents-and-media.md)
 12. [Themes and reusable styles](docs/guide/12-themes-and-reusable-styles.md)
-13. [Extending Leptatui](docs/guide/13-extending-leptatui.md)
 
 Use the [documentation index](docs/README.md) for complete chapter code and reference pages.
 

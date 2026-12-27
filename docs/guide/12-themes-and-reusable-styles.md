@@ -357,4 +357,4 @@ pub(super) fn use_root_layout_styles() {
 }
 ```
 
-[Previous: Documents and media](11-documents-and-media.md) · [Documentation index](../README.md) · [Next: Extending Leptatui](13-extending-leptatui.md)
+[Previous: Documents and media](11-documents-and-media.md) · [Documentation index](../README.md)

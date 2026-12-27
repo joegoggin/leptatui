@@ -3,7 +3,6 @@
 Start here if you know basic Rust but are new to terminal interfaces or reactive
 programming. Chapters 1–12 build a notes app: display a note, edit it, organize
 its components and pages, load and save data, then add Markdown and themes.
-Chapter 13 explores custom views in a standalone application.
 
 ## Read in order
 
@@ -19,7 +18,6 @@ Chapter 13 explores custom views in a standalone application.
 10. [Files and editors](guide/10-files-and-editors.md)
 11. [Documents and media](guide/11-documents-and-media.md)
 12. [Themes and reusable styles](guide/12-themes-and-reusable-styles.md)
-13. [Extending Leptatui](guide/13-extending-leptatui.md)
 
 ## Code in each chapter
 
@@ -31,8 +29,7 @@ Each step names the file
 and shows the code you need to add or replace. Run the chapter checkpoint
 to see what changed, then compare your work with the complete files if you
 get stuck. Carry those files and the chapter 1 Cargo manifest forward.
-Optional experiments include steps to get back to the main app. For chapter
-13, start from a separate copy of the chapter 1 project.
+Optional experiments include steps to get back to the main app.
 
 As the app grows, you'll move the shell, pages, components, styles, and data
 operations into their own modules. You can see the same organization in the

@@ -52,8 +52,58 @@ extension interfaces; internal generated-code hooks are excluded.
 | `Link`, `LinkTarget`, external opening and visited state | [Documents and media](../guide/11-documents-and-media.md) | [Components](components.md) | `standard_library_showcase` |
 | `Image`, `ImageSource`, terminal protocols and fallback text | [Documents and media](../guide/11-documents-and-media.md) | [Components](components.md) | `standard_library_showcase` |
 | `ProgressBar`, clamping and labels | [Documents and media](../guide/11-documents-and-media.md) | [Components](components.md) | `standard_library_showcase` |
-| Custom `View`, measurement, `RenderCtx`, metadata, `ViewType`, geometry | [Extending Leptatui](../guide/13-extending-leptatui.md) | [View contract](../../crates/leptatui/src/view/core/contract.rs) | [Rendering test helpers](../../crates/leptatui/tests/view/support/render.rs) |
-| `StyledView`, `TextualView`, `ContainerView`, concrete builders | [Extending Leptatui](../guide/13-extending-leptatui.md) | [View capabilities](../../crates/leptatui/src/view/core/capabilities.rs) | [Text implementation](../../crates/leptatui/src/view/content/text.rs) |
-| Custom `AppRoot`, frame rendering and event dispatch | [Extending Leptatui](../guide/13-extending-leptatui.md) | [AppRoot contract](../../crates/leptatui/src/app/root.rs) | [Custom root test](../../crates/leptatui/tests/custom_root_events.rs) |
+| Custom `View`, measurement, `RenderCtx`, metadata, `ViewType`, geometry | [Extension APIs](#custom-views) | [View contract](../../crates/leptatui/src/view/core/contract.rs) | [Rendering test helpers](../../crates/leptatui/tests/view/support/render.rs) |
+| `StyledView`, `TextualView`, `ContainerView`, concrete builders | [Extension APIs](#custom-views) | [View capabilities](../../crates/leptatui/src/view/core/capabilities.rs) | [Text implementation](../../crates/leptatui/src/view/content/text.rs) |
+| Custom `AppRoot`, frame rendering and event dispatch | [Extension APIs](#custom-application-roots) | [AppRoot contract](../../crates/leptatui/src/app/root.rs) | [Custom root test](../../crates/leptatui/tests/custom_root_events.rs) |
+
+## Custom views
+
+Use a [reusable component](../guide/05-reusable-components.md) when you can
+assemble the UI from existing views. Implement [`View`](../../crates/leptatui/src/view/core/contract.rs)
+when you need to supply drawing behavior directly. For example,
+`RenderCtx::render_widget` draws a Ratatui widget in the area Leptatui assigns
+to the view. A render-only view implements `render`, `as_any`, and
+`as_any_mut`, and integrates with `view!` through `IntoView`.
+
+Implement `View::measure` when the parent needs meaningful intrinsic width and
+height. Its inputs describe known dimensions and available space, and it
+returns `LayoutSize<f32>`. The default measurement does not inspect custom
+content, so a production widget should measure what it renders.
+
+To join the normal cascade, retain `StyleMetadata`, expose it through the view
+trait, and use `RenderCtx::resolve_style` when drawing. `StyledView` provides
+the styling interface and `ContainerView` exposes child configuration.
+`TextualView` configures textual content; `EditableView` configures controlled
+editable content and callbacks. Built-in views implement these capabilities
+where applicable. `ViewType::new("MyWidget")` assigns a custom type selector that a stylesheet
+can target. Read the built-in [Text implementation](../../crates/leptatui/src/view/content/text.rs)
+and [view contract](../../crates/leptatui/src/view/core/contract.rs) for the
+complete measurement, interaction, and reconciliation interfaces before
+implementing an interactive container.
+
+`LayoutGeometry` retains border, padding, content, viewport, and clipping
+rectangles after layout. Use the [layout reference](layout.md)
+for rounding, clipping, and containing-block behavior rather than inferring
+positions from string lengths.
+
+## Custom application roots
+
+`App` accepts `AppRoot`, the lower-level rendering/event adapter. Ordinary
+views are already adapted to it, so normal apps need only
+`App::new(view).run().await`. Implement a custom root when you need control of
+frame rendering or event dispatch; inspect the
+[AppRoot contract](../../crates/leptatui/src/app/root.rs) and generated API
+documentation for its current methods.
+
+Generated-code hooks under `__private` are unsupported implementation details.
+Leptatui does not provide a DOM renderer or general raw terminal session
+customization API. For temporary terminal ownership, use the supported
+[app handle/editor integration](../guide/10-files-and-editors.md).
+
+To validate an extension, render it at narrow and wide sizes with Ratatui's
+test backend, check measurement and clipping, and exercise any focus and event
+behavior it adds. The [existing view tests](../../crates/leptatui/tests/view/support/render.rs)
+show how the library tests rendering. Contributor checks live in
+[Working on Leptatui](../contributing.md).
 
 [Documentation index](../README.md)
