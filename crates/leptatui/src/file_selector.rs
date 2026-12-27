@@ -2066,7 +2066,17 @@ mod tests {
                 });
                 selector.select_with_options(FileSelectorOptions::new().starting_directory(&root));
 
-                let wide = render_active_selector(&screens, 88, 12).await;
+                let wide = tokio::time::timeout(std::time::Duration::from_secs(10), async {
+                    loop {
+                        let frame = render_active_selector_immediately(&screens, 88, 12);
+                        if rendered_text(&frame).contains("# Guide") {
+                            return frame;
+                        }
+                        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+                    }
+                })
+                .await
+                .expect("Markdown preview should finish loading");
                 let wide_buffer = wide.backend().buffer();
                 let wide_plain = symbol_positions(&wide, "┌", 88);
                 let wide_current = symbol_positions(&wide, "╭", 88);
