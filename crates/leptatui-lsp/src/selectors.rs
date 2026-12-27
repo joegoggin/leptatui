@@ -1,5 +1,6 @@
 //! Static class and ID associations between stylesheet and view macros.
 
+use crate::source::range;
 use crate::stylesheet::syntax::{Block, Kind, Syntax};
 use serde_json::{Value, json};
 use std::{collections::HashMap, ops::Range};
@@ -338,24 +339,6 @@ pub(crate) fn complete(
     names.sort();
     names.dedup();
     Some(names.into_iter().map(|name|json!({"label":name,"kind":12,"detail":format!("Workspace {kind}"),"textEdit":{"range":range(text,word.clone()),"newText":name},"insertTextFormat":1,"data":{"leptatuiStylesheet":true},"sortText":if view {"0"} else {"1"}})).collect())
-}
-
-/// Converts a source range to UTF-16 protocol coordinates.
-///
-/// # Arguments
-///
-/// * `text` — Source document with unsaved edits applied.
-/// * `span` — Source byte range.
-///
-/// # Returns
-///
-/// A UTF-16 protocol range.
-fn range(text: &str, span: Range<usize>) -> Value {
-    let pos = |n: usize| {
-        let p = &text[..n];
-        json!({"line":p.bytes().filter(|b|*b==b'\n').count(),"character":p.rsplit('\n').next().unwrap_or("").encode_utf16().count()})
-    };
-    json!({"start":pos(span.start),"end":pos(span.end)})
 }
 
 /// Answers static selector navigation and rename requests across workspace overlays.

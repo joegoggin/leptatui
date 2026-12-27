@@ -13,6 +13,7 @@
 #[path = "../../leptatui-macros/src/stylesheet/properties.rs"]
 mod properties;
 
+use crate::source::range;
 use serde_json::{Value, json};
 use std::ops::Range;
 
@@ -24,25 +25,6 @@ pub(crate) mod syntax;
 pub(crate) mod themes;
 pub(crate) mod values;
 use syntax::{Kind, Syntax};
-
-/// Converts byte offsets to UTF-16 protocol ranges.
-///
-/// # Arguments
-///
-/// * `text` — Source document with unsaved edits applied.
-/// * `span` — Source byte range.
-///
-/// # Returns
-///
-/// A UTF-16 protocol range.
-fn range(text: &str, span: Range<usize>) -> Value {
-    let position = |offset: usize| {
-        let prefix = &text[..offset];
-        json!({"line":prefix.bytes().filter(|b| *b == b'\n').count(),
-            "character":prefix.rsplit('\n').next().unwrap_or("").encode_utf16().count()})
-    };
-    json!({"start":position(span.start),"end":position(span.end)})
-}
 
 /// Returns context-sensitive completions inside a stylesheet, including unfinished input.
 ///
@@ -790,9 +772,7 @@ pub(crate) fn semantic(
     let declaration = matching.iter().find(|s| s.declaration);
     let location = |s: &&Symbol| json!({"uri":uri,"range":range(text,s.span.clone())});
     match method {
-        "textDocument/hover" => Some(
-            json!({"contents":{"kind":"markdown","value":format!("Stylesheet {} `{}`", selected.kind,selected.name)},"range":range(text,selected.span.clone())}),
-        ),
+        "textDocument/hover" => Some(symbol_hover(text, selected)),
         "textDocument/definition" => Some(declaration.map(location).unwrap_or(Value::Null)),
         "textDocument/prepareRename" => declaration.map(
             |_| json!({"range":range(text,selected.span.clone()),"placeholder":selected.name}),
@@ -805,22 +785,69 @@ pub(crate) fn semantic(
                 .collect(),
         )),
         "textDocument/rename" => {
-            let name = params["newName"].as_str()?;
-            if declaration.is_none() || syn::parse_str::<syn::Ident>(name).is_err() {
-                return None;
-            }
-            let edits: Vec<_> = matching
-                .iter()
-                .map(|s| {
-                    let implicit=s.kind=="module" && s.declaration && imports(text).iter().any(|i|i.scope==s.scope && i.alias==s.name && !i.explicit);
-                    if implicit {json!({"range":range(text,s.span.end..s.span.end),"newText":format!(" as {name}")})}
-                    else {json!({"range":range(text,s.span.clone()),"newText":name})}
-                })
-                .collect();
-            Some(json!({"changes":{uri:edits}}))
+            declaration?;
+            rename_edits(text, uri, &matching, params["newName"].as_str()?)
         }
         _ => None,
     }
+}
+
+/// Builds hover documentation for a stylesheet symbol.
+///
+/// # Arguments
+///
+/// * `text` — Document containing the selected occurrence.
+/// * `symbol` — Selected stylesheet symbol.
+///
+/// # Returns
+///
+/// Markdown documentation and the selected occurrence’s UTF-16 range.
+fn symbol_hover(text: &str, symbol: &Symbol) -> Value {
+    json!({
+        "contents": {
+            "kind": "markdown",
+            "value": format!("Stylesheet {} `{}`", symbol.kind, symbol.name)
+        },
+        "range": range(text, symbol.span.clone())
+    })
+}
+
+/// Builds local rename edits, inserting explicit aliases for implicit module names.
+///
+/// # Arguments
+///
+/// * `text` — Current document overlay.
+/// * `uri` — Document URI.
+/// * `matching` — Declaration and references to rename.
+/// * `name` — Proposed Rust identifier.
+///
+/// # Returns
+///
+/// Workspace edits for this document, or `None` for an invalid identifier.
+fn rename_edits(text: &str, uri: &str, matching: &[&Symbol], name: &str) -> Option<Value> {
+    syn::parse_str::<syn::Ident>(name).ok()?;
+    let edits: Vec<_> = matching
+        .iter()
+        .map(|symbol| {
+            let implicit_alias = symbol.kind == "module"
+                && symbol.declaration
+                && imports(text).iter().any(|import| {
+                    import.scope == symbol.scope && import.alias == symbol.name && !import.explicit
+                });
+            if implicit_alias {
+                json!({
+                    "range": range(text, symbol.span.end..symbol.span.end),
+                    "newText": format!(" as {name}")
+                })
+            } else {
+                json!({
+                    "range": range(text, symbol.span.clone()),
+                    "newText": name
+                })
+            }
+        })
+        .collect();
+    Some(json!({"changes":{uri:edits}}))
 }
 
 /// Returns documentation for stylesheet grammar tokens without intercepting Rust expressions.

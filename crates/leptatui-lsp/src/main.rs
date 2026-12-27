@@ -334,17 +334,8 @@ impl Proxy {
             for ident in source::identifiers(text) {
                 for (declaration_uri, symbol) in &symbols {
                     let old_name = &symbol.ident.name;
-                    let suffix = if ident.name == *old_name {
-                        ""
-                    } else if symbol.component {
-                        let Some(suffix) = ident.name.strip_prefix(old_name) else {
-                            continue;
-                        };
-                        if !suffix.starts_with("Props") {
-                            continue;
-                        }
-                        suffix
-                    } else {
+                    let Some(suffix) = rename_suffix(&ident.name, old_name, symbol.component)
+                    else {
                         continue;
                     };
                     let definition = self.request(
@@ -387,16 +378,10 @@ impl Proxy {
                                     source::offset(text, &edit["range"]["end"]),
                                 )
                                 && let Some(original) = text.get(start..end)
+                                && let Some(replacement) =
+                                    replacement_name(original, old_name, new_name, symbol.component)
                             {
-                                let original = original.trim_start_matches("r#");
-                                if original == old_name {
-                                    edit["newText"] = json!(new_name);
-                                } else if symbol.component
-                                    && let Some(suffix) = original.strip_prefix(old_name)
-                                    && suffix.starts_with("Props")
-                                {
-                                    edit["newText"] = json!(format!("{new_name}{suffix}"));
-                                }
+                                edit["newText"] = Value::String(replacement);
                             }
                             if !target.contains(&edit) {
                                 target.push(edit);
@@ -449,6 +434,50 @@ impl Proxy {
         }
         protocol::write(&mut self.client, &response)
     }
+}
+
+/// Matches a declaration name or a generated component props name.
+///
+/// # Arguments
+///
+/// * `name` — Identifier without a raw prefix.
+/// * `old_name` — Original declaration name.
+/// * `component` — Whether the declaration generates component props.
+///
+/// # Returns
+///
+/// An empty suffix for exact matches, the generated suffix for props names,
+/// or `None` for unrelated identifiers.
+fn rename_suffix<'a>(name: &'a str, old_name: &str, component: bool) -> Option<&'a str> {
+    if name == old_name {
+        return Some("");
+    }
+
+    let suffix = name.strip_prefix(old_name)?;
+    (component && suffix.starts_with("Props")).then_some(suffix)
+}
+
+/// Selects replacement text for a declaration or generated component reference.
+///
+/// # Arguments
+///
+/// * `original` — Source spelling covered by the upstream edit.
+/// * `old_name` — Original declaration name.
+/// * `new_name` — Requested declaration name.
+/// * `component` — Whether the declaration generates component props.
+///
+/// # Returns
+///
+/// The replacement spelling, or `None` to keep the upstream edit.
+fn replacement_name(
+    original: &str,
+    old_name: &str,
+    new_name: &str,
+    component: bool,
+) -> Option<String> {
+    let original = original.trim_start_matches("r#");
+    let suffix = rename_suffix(original, old_name, component)?;
+    Some(format!("{new_name}{suffix}"))
 }
 
 /// Converts a local file URI into a filesystem path.
@@ -660,4 +689,59 @@ fn main() -> io::Result<()> {
     let _ = child.kill();
     let _ = child.wait();
     result
+}
+
+#[cfg(test)]
+mod tests {
+    //! Replacement selection for semantic rename edits.
+    use super::replacement_name;
+
+    /// Checks source spellings that override upstream replacements.
+    ///
+    /// # Example Under Test
+    ///
+    /// Rename `Greeting` to `Welcome` in declarations and generated references.
+    ///
+    /// # Assertions
+    ///
+    /// Raw prefixes are removed and component props suffixes are preserved.
+    #[test]
+    fn replaces_declarations_and_generated_names() {
+        for (original, component, expected) in [
+            ("Greeting", true, "Welcome"),
+            ("r#Greeting", false, "Welcome"),
+            ("GreetingProps", true, "WelcomeProps"),
+            ("r#GreetingPropsBuilder", true, "WelcomePropsBuilder"),
+        ] {
+            assert_eq!(
+                replacement_name(original, "Greeting", "Welcome", component).as_deref(),
+                Some(expected),
+                "{original}"
+            );
+        }
+    }
+
+    /// Checks edits that should retain their upstream replacement.
+    ///
+    /// # Example Under Test
+    ///
+    /// Rename `Greeting` near unrelated names and non-component props.
+    ///
+    /// # Assertions
+    ///
+    /// No replacement is selected for these spellings.
+    #[test]
+    fn preserves_unrelated_upstream_edits() {
+        for (original, component) in [
+            ("GreetingProps", false),
+            ("GreetingBuilder", true),
+            ("OtherProps", true),
+        ] {
+            assert_eq!(
+                replacement_name(original, "Greeting", "Welcome", component),
+                None,
+                "{original}"
+            );
+        }
+    }
 }

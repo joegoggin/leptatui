@@ -1,7 +1,7 @@
 //! Semantic stylesheet import resolution using rust-analyzer definitions.
 
 use super::{
-    Symbol, imports, range, symbols,
+    Symbol, imports, range, symbol_hover, symbols,
     syntax::{Kind, Syntax},
 };
 use crate::{Proxy, source};
@@ -110,6 +110,35 @@ fn export_scope(text: &str, position: &Value) -> Option<usize> {
         return None;
     }
     Some(m.open)
+}
+
+/// Builds workspace edits for a resolved stylesheet symbol.
+///
+/// # Arguments
+///
+/// * `documents` — Source text keyed by document URI.
+/// * `occurrences` — Declaration and references to rename.
+/// * `name` — Proposed Rust identifier.
+///
+/// # Returns
+///
+/// Workspace edits grouped by URI, or `None` for an invalid identifier.
+fn rename_edits(
+    documents: &HashMap<String, String>,
+    occurrences: &[(String, Symbol)],
+    name: &str,
+) -> Option<Value> {
+    syn::parse_str::<syn::Ident>(name).ok()?;
+
+    let mut changes: HashMap<String, Vec<Value>> = HashMap::new();
+    for (uri, symbol) in occurrences {
+        let span = range(&documents[uri], symbol.span.clone());
+        changes.entry(uri.clone()).or_default().push(json!({
+            "range": span,
+            "newText": name,
+        }));
+    }
+    Some(json!({ "changes": changes }))
 }
 
 impl Proxy {
@@ -482,21 +511,29 @@ impl Proxy {
         }
         let declaration = occurrences.iter().find(|(_, s)| s.declaration);
         let location = |(uri, s): &(String, Symbol)| json!({"uri":uri,"range":range(&snapshot.documents[uri],s.span.clone())});
-        let result=match method {
-            "textDocument/definition"=>Some(declaration.map(location).unwrap_or(Value::Null)),
-            "textDocument/hover"=>declaration.map(|_|json!({"contents":{"kind":"markdown","value":format!("Stylesheet {} `{}`",selected.kind,selected.name)},"range":range(&text,selected.span.clone())})),
-            "textDocument/references"=>Some(Value::Array(occurrences.iter().filter(|(_,s)|!s.declaration || params["context"]["includeDeclaration"]==true).map(location).collect())),
-            "textDocument/prepareRename"=>declaration.map(|_|json!({"range":range(&text,selected.span.clone()),"placeholder":selected.name})),
-            "textDocument/rename"=>{
-                let name=params["newName"].as_str().unwrap_or("");
-                if declaration.is_none() || syn::parse_str::<syn::Ident>(name).is_err() {None}
-                else {
-                    let mut changes:HashMap<String,Vec<Value>>=HashMap::new();
-                    for (uri,s) in &occurrences {changes.entry(uri.clone()).or_default().push(json!({"range":range(&snapshot.documents[uri],s.span.clone()),"newText":name}));}
-                    Some(json!({"changes":changes}))
-                }
-            }
-            _=>None,
+        let result = match method {
+            "textDocument/definition" => Some(declaration.map(location).unwrap_or(Value::Null)),
+            "textDocument/hover" => declaration.map(|_| symbol_hover(&text, selected)),
+            "textDocument/references" => Some(Value::Array(
+                occurrences
+                    .iter()
+                    .filter(|(_, s)| {
+                        !s.declaration || params["context"]["includeDeclaration"] == true
+                    })
+                    .map(location)
+                    .collect(),
+            )),
+            "textDocument/prepareRename" => declaration.map(
+                |_| json!({"range":range(&text,selected.span.clone()),"placeholder":selected.name}),
+            ),
+            "textDocument/rename" => declaration.and_then(|_| {
+                rename_edits(
+                    &snapshot.documents,
+                    &occurrences,
+                    params["newName"].as_str().unwrap_or(""),
+                )
+            }),
+            _ => None,
         };
         Ok(result)
     }

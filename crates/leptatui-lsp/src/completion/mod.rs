@@ -10,10 +10,11 @@
 
 mod context;
 
+use crate::source::range;
 use crate::{Proxy, protocol, source};
 use context::Context;
 use serde_json::{Value, json};
-use std::{io, ops::Range};
+use std::io;
 
 /// Source context retained without changing rust-analyzer's opaque item data.
 #[derive(Clone)]
@@ -455,35 +456,6 @@ fn decorated(item: &Value) -> bool {
                     | "Use brace-delimited terminal stylesheets."
             )
         ) && text.contains("! { "))
-}
-
-/// Converts a byte range into a UTF-16 LSP text range.
-///
-/// # Arguments
-///
-/// * `text` — Original document.
-/// * `bytes` — Source byte range.
-///
-/// # Returns
-///
-/// A JSON LSP range using UTF-16 character offsets.
-fn range(text: &str, bytes: Range<usize>) -> Value {
-    /// Converts one source byte offset into an LSP position.
-    ///
-    /// # Arguments
-    ///
-    /// * `text` — Source document.
-    /// * `offset` — Byte offset at a character boundary.
-    ///
-    /// # Returns
-    ///
-    /// A UTF-16 LSP position.
-    fn position(text: &str, offset: usize) -> Value {
-        let prefix = &text[..offset];
-        json!({"line":prefix.bytes().filter(|byte| *byte == b'\n').count(),
-            "character":prefix.rsplit('\n').next().unwrap_or("").encode_utf16().count()})
-    }
-    json!({"start":position(text, bytes.start), "end":position(text, bytes.end)})
 }
 
 /// Merges expected-value items while preserving upstream completion identity.

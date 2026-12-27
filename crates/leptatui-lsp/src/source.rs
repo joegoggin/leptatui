@@ -5,7 +5,7 @@
 
 use proc_macro2::{TokenStream, TokenTree};
 use serde_json::{Value, json};
-use std::{collections::HashMap, fs, path::Path};
+use std::{collections::HashMap, fs, ops::Range, path::Path};
 use url::Url;
 
 /// A source identifier and its original LSP range.
@@ -15,6 +15,25 @@ pub(crate) struct Identifier {
     pub(crate) name: String,
     /// UTF-16 start and end positions.
     pub(crate) range: Value,
+}
+
+/// Converts byte offsets to UTF-16 protocol ranges.
+///
+/// # Arguments
+///
+/// * `text` — Source document with unsaved edits applied.
+/// * `span` — Source byte range.
+///
+/// # Returns
+///
+/// A UTF-16 protocol range.
+pub(crate) fn range(text: &str, span: Range<usize>) -> Value {
+    let position = |offset: usize| {
+        let prefix = &text[..offset];
+        json!({"line":prefix.bytes().filter(|b| *b == b'\n').count(),
+            "character":prefix.rsplit('\n').next().unwrap_or("").encode_utf16().count()})
+    };
+    json!({"start":position(span.start),"end":position(span.end)})
 }
 
 /// Converts a tokenizer position into an LSP UTF-16 position.
