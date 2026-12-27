@@ -465,9 +465,9 @@ fn markdown_file_failures_render_path_aware_fallbacks() {
 ///
 /// - The path does not exist before or after conversion and rendering.
 /// - The path-like source becomes an ordinary Markdown paragraph.
-/// - Rendering succeeds without filesystem access.
+/// - Rendering succeeds for the path-like paragraph.
 #[test]
-fn markdown_source_rendering_performs_no_filesystem_io() -> Result<()> {
+fn markdown_path_like_source_renders_as_text() -> Result<()> {
     let missing_path = markdown_fixture_dir("no-io").join("missing.md");
     let source = missing_path.display().to_string();
     assert!(!missing_path.exists());

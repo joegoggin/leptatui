@@ -30,43 +30,43 @@ fn DefaultStylesShowcase() -> impl IntoView {
     });
 
     stylesheet! {
-        .showcase => {
+        .showcase {
             size: LayoutSize::new(
                 Dimension::from(Length::percent(100.0)),
                 Dimension::from(Length::percent(100.0))
-            ),
-            overflow: Axes::new(Overflow::Hidden, Overflow::Auto),
-            padding: TuiSpacing::uniform(1),
-            box_sizing: BoxSizing::BorderBox
+            );
+            overflow: Axes::new(Overflow::Hidden, Overflow::Auto);
+            padding: TuiSpacing::uniform(1);
+            box_sizing: BoxSizing::BorderBox;
 
             @media (max-width: 60) {
-                padding: TuiSpacing::ZERO
+                padding: TuiSpacing::ZERO;
             }
         }
 
-        .row => {
-            display: Display::Flex,
-            flex_direction: FlexDirection::Row,
-            gap: Axes::new(Length::cells(1.0), Length::cells(0.0))
+        .row {
+            display: Display::Flex;
+            flex_direction: FlexDirection::Row;
+            gap: Axes::new(Length::cells(1.0), Length::cells(0.0));
 
             @media (max-width: 60) {
-                flex_direction: FlexDirection::Column
+                flex_direction: FlexDirection::Column;
             }
         }
 
-        .text-area => {
+        .text-area {
             size: LayoutSize::new(
                 Dimension::from(Length::percent(100.0)),
                 Dimension::from(Length::cells(6.0))
-            ),
-            box_sizing: BoxSizing::BorderBox
+            );
+            box_sizing: BoxSizing::BorderBox;
         }
 
-        .showcase-image => {
-            image_size: TuiSize::new(32, 10)
+        .showcase-image {
+            image_size: TuiSize::new(32, 10);
 
             @media (max-width: 60) {
-                image_size: TuiSize::new(20, 6)
+                image_size: TuiSize::new(20, 6);
             }
         }
     }
@@ -141,56 +141,47 @@ fn DefaultStylesShowcase() -> impl IntoView {
                 </CodeBlock>
 
                 <H2>"Form controls"</H2>
-                {move || {
-                    let name_value = name.get();
-                    let notes_value = notes.get();
-
-                    view! {
-                        <Form
-                            on_submit=move || {
-                                form_status.set(String::from("Submitted the example form."));
-                                AppControl::Continue
-                            }
-                            on_cancel=move || {
-                                form_status.set(String::from("Canceled the example form."));
-                                AppControl::Continue
-                            }
-                        >
-                            <Text>"Input"</Text>
-                            <Input
-                                value=name_value
-                                placeholder="Enter a name"
-                                on_input=move |next| {
-                                    name.set(next);
-                                    form_status.set(String::from("Editing the example form."));
-                                    AppControl::Continue
-                                }
-                            />
-                            <Text>"TextArea"</Text>
-                            <TextArea
-                                class="text-area"
-                                value=notes_value
-                                placeholder="Enter multiple lines"
-                                on_input=move |next| {
-                                    notes.set(next);
-                                    form_status.set(String::from("Editing the example form."));
-                                    AppControl::Continue
-                                }
-                            />
-                            <Button on_press=move || {
-                                form_status.set(String::from("Pressed the default Button."));
-                                AppControl::Continue
-                            }>"Default Button"</Button>
-                        </Form>
+                <Form
+                    on_submit=move || {
+                        form_status.set(String::from("Submitted the example form."));
+                        AppControl::Continue
                     }
-                }}
-                {move || text(form_status.get())}
+                    on_cancel=move || {
+                        form_status.set(String::from("Canceled the example form."));
+                        AppControl::Continue
+                    }
+                >
+                    <Text>"Input"</Text>
+                    <Input
+                        value=name
+                        placeholder="Enter a name"
+                        on_input=move || {
+                            form_status.set(String::from("Editing the example form."));
+                            AppControl::Continue
+                        }
+                    />
+                    <Text>"TextArea"</Text>
+                    <TextArea
+                        class="text-area"
+                        value=notes
+                        placeholder="Enter multiple lines"
+                        on_input=move || {
+                            form_status.set(String::from("Editing the example form."));
+                            AppControl::Continue
+                        }
+                    />
+                    <Button on_press=move || {
+                        form_status.set(String::from("Pressed the default Button."));
+                        AppControl::Continue
+                    }>"Default Button"</Button>
+                </Form>
+                <Text>{form_status.get()}</Text>
 
                 <H2>"Progress"</H2>
-                {move || {
-                    let current = progress.get();
-                    progress_bar(current).label(format!("{:.0}% complete", current * 100.0))
-                }}
+                <ProgressBar
+                    value=progress.get()
+                    label={format!("{:.0}% complete", progress.get() * 100.0)}
+                />
                 <Div class="row">
                     <Button on_press=move || {
                         progress.update(|value| *value = (*value + 0.1).min(1.0));

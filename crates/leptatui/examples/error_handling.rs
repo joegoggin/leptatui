@@ -14,33 +14,33 @@ use leptatui::prelude::*;
 #[component]
 fn ErrorHandlingExample() -> impl IntoView {
     stylesheet! {
-        .shell => {
-            border_type: BorderType::Rounded,
-            padding: TuiSpacing::uniform(1)
+        .shell {
+            border_type: BorderType::Rounded;
+            padding: TuiSpacing::uniform(1);
 
             @media (max-width: 60) {
-                padding: TuiSpacing::ZERO
+                padding: TuiSpacing::ZERO;
             }
         }
-        .title => { fg: Color::LightCyan, modifier: Modifier::BOLD }
-        .nav => {
-            display: Display::Flex,
-            flex_direction: FlexDirection::Row
+        .title { fg: Color::LightCyan; modifier: Modifier::BOLD; }
+        .nav {
+            display: Display::Flex;
+            flex_direction: FlexDirection::Row;
 
             @media (max-width: 60) {
-                flex_direction: FlexDirection::Column
+                flex_direction: FlexDirection::Column;
             }
         }
-        .page => {
-            borders: Borders::ALL,
-            padding: TuiSpacing::uniform(1)
+        .page {
+            borders: Borders::ALL;
+            padding: TuiSpacing::uniform(1);
 
             @media (max-width: 60) {
-                padding: TuiSpacing::ZERO
+                padding: TuiSpacing::ZERO;
             }
         }
-        .warning => { fg: Color::LightYellow }
-        .danger => { fg: Color::LightRed, modifier: Modifier::BOLD }
+        .warning { fg: Color::LightYellow; }
+        .danger { fg: Color::LightRed; modifier: Modifier::BOLD; }
     }
 
     view! {
@@ -104,7 +104,7 @@ fn NavigationKeys() -> impl IntoView {
         KeyCode::Char('q') => KeyControl::Exit,
         _ => KeyControl::Pass,
     });
-    div(())
+    view! { <Div>{Vec::<AnyView>::new()}</Div> }
 }
 
 /// Landing page explaining the available demonstrations.
@@ -171,7 +171,9 @@ fn CustomErrorPage() -> ViewResult<impl IntoView> {
 #[component]
 fn ContextErrorPage() -> ViewResult<impl IntoView> {
     if let Err(error) = load_demo_data() {
-        view_error!(error => "The context demo failed while loading its data");
+        return Err(
+            ViewError::from(error).context("The context demo failed while loading its data")
+        );
     }
     view! { <Text>"This view is never reached."</Text> }
 }
@@ -189,9 +191,9 @@ fn PanicPage() -> impl IntoView {
             <Paragraph class="warning">
                 "Activating this button intentionally panics. Leptatui will restore the terminal before Rust prints the diagnostic."
             </Paragraph>
-            <Button on_press=|| {
+            <Button on_press={|| -> () {
                 panic!("intentional error_handling example panic")
-            }>"Trigger panic"</Button>
+            }}>"Trigger panic"</Button>
         </Div>
     }
 }

@@ -1,9 +1,9 @@
 //! Controlled form example.
 //!
 //! This binary demonstrates controlled `Input`, `TextArea`, and `Form` views
-//! backed by Leptos signals. The editable controls emit proposed values through
-//! callbacks, and the dynamic form subtree reconciles focus, cursor, and
-//! Vim state across redraws.
+//! backed by Leptos signals. Edits update the bound signals automatically before
+//! optional input notifications run. Bindings track signals while controls
+//! retain their focus, cursor, undo history, and Vim state across updates.
 
 use leptatui::prelude::*;
 
@@ -61,74 +61,74 @@ fn ControlledForm() -> impl IntoView {
     });
 
     stylesheet! {
-        .form-shell => {
-            fg: Color::White,
-            border_type: BorderType::Rounded,
-            padding: TuiSpacing::uniform(1)
+        .form-shell {
+            fg: Color::White;
+            border_type: BorderType::Rounded;
+            padding: TuiSpacing::uniform(1);
 
             @media (max-width: 60) {
-                padding: TuiSpacing::ZERO
+                padding: TuiSpacing::ZERO;
             }
         }
 
-        .title => {
-            fg: Color::LightCyan,
-            modifier: Modifier::BOLD
+        .title {
+            fg: Color::LightCyan;
+            modifier: Modifier::BOLD;
         }
 
-        .status => { fg: Color::LightGreen }
-        .label => { fg: Color::Gray }
-        .help => { fg: Color::DarkGray }
+        .status { fg: Color::LightGreen; }
+        .label { fg: Color::Gray; }
+        .help { fg: Color::DarkGray; }
 
-        Input => {
-            borders: Borders::ALL,
-            border_type: BorderType::Rounded,
-            padding: TuiSpacing::horizontal(1)
+        Input {
+            borders: Borders::ALL;
+            border_type: BorderType::Rounded;
+            padding: TuiSpacing::horizontal(1);
 
             @media (max-width: 60) {
-                padding: TuiSpacing::ZERO
+                padding: TuiSpacing::ZERO;
             }
         }
 
-        TextArea => {
-            borders: Borders::ALL,
-            border_type: BorderType::Rounded,
-            padding: TuiSpacing::horizontal(1)
+        TextArea {
+            borders: Borders::ALL;
+            border_type: BorderType::Rounded;
+            padding: TuiSpacing::horizontal(1);
 
             @media (max-width: 60) {
-                padding: TuiSpacing::ZERO
+                padding: TuiSpacing::ZERO;
             }
         }
 
-        Button => {
-            borders: Borders::ALL,
-            border_type: BorderType::Rounded,
-            padding: TuiSpacing::horizontal(1)
+        Button {
+            borders: Borders::ALL;
+            border_type: BorderType::Rounded;
+            padding: TuiSpacing::horizontal(1);
 
             @media (max-width: 60) {
-                padding: TuiSpacing::ZERO
+                padding: TuiSpacing::ZERO;
             }
         }
 
-        Input:focus => {
-            fg: Color::Black,
-            bg: Color::Yellow,
-            modifier: Modifier::BOLD,
-            border_type: BorderType::Thick
+        Input:focus {
+            fg: Color::Black;
+            bg: Color::Yellow;
+            modifier: Modifier::BOLD;
+            border_type: BorderType::Thick;
         }
 
-        TextArea:focus => {
-            fg: Color::Black,
-            bg: Color::Yellow,
-            modifier: Modifier::BOLD,
-            border_type: BorderType::Thick
+        TextArea:focus {
+            fg: Color::Black;
+            bg: Color::Yellow;
+            modifier: Modifier::BOLD;
+            border_type: BorderType::Thick;
         }
 
-        Button:focus => {
-            fg: Color::Black,
-            bg: Color::Yellow,
-            modifier: Modifier::BOLD,
-            border_type: BorderType::Thick
+        Button:focus {
+            fg: Color::Black;
+            bg: Color::Yellow;
+            modifier: Modifier::BOLD;
+            border_type: BorderType::Thick;
         }
     }
 
@@ -136,61 +136,33 @@ fn ControlledForm() -> impl IntoView {
         <Block class="form-shell">
             <Div>
                 <Text class="title">"Controlled form"</Text>
-                {move || {
-                    text(
-                            status
-                                .get()
-                                .label(
-                                    name.get().as_str(),
-                                    notes.get().as_str(),
-                                ),
-                        )
-                        .with_classes("status")
-                }}
-                {move || {
-                    let name_value = name.get();
-                    let notes_value = notes.get();
-
-                    view! {
-                        <Form
-                            on_submit=move || {
-                                status.set(FormStatus::Submitted);
-                                AppControl::Continue
-                            }
-                            on_cancel=move || {
-                                status.set(FormStatus::Canceled);
-                                AppControl::Continue
-                            }
-                        >
-                            <Text class="label">"Name"</Text>
-                            <Input
-                                value=name_value
-                                placeholder="Name"
-                                on_input=move |next| {
-                                    name.set(next);
-                                    status.set(FormStatus::Editing);
-                                    AppControl::Continue
-                                }
-                            />
-                            <Text class="label">"Notes"</Text>
-                            <TextArea
-                                value=notes_value
-                                placeholder="Notes"
-                                on_input=move |next| {
-                                    notes.set(next);
-                                    status.set(FormStatus::Editing);
-                                    AppControl::Continue
-                                }
-                            />
-                            <Button on_press=move || {
-                                status.set(FormStatus::Submitted);
-                                AppControl::Continue
-                            }>"Submit"</Button>
-                        </Form>
+                <Text class="status">{status.get().label(&name.get(), &notes.get())}</Text>
+                <Form
+                    on_submit=move || {
+                        status.set(FormStatus::Submitted);
                     }
-                }}
+                    on_cancel=move || {
+                        status.set(FormStatus::Canceled);
+                    }
+                >
+                    <Text class="label">"Name"</Text>
+                    <Input value=name placeholder="Name"
+                        on_input=move || {
+                            status.set(FormStatus::Editing);
+                        }
+                    />
+                    <Text class="label">"Notes"</Text>
+                    <TextArea value=notes placeholder="Notes"
+                        on_input=move || {
+                            status.set(FormStatus::Editing);
+                        }
+                    />
+                    <Button on_press=move || {
+                        status.set(FormStatus::Submitted);
+                    }>"Submit"</Button>
+                </Form>
                 <Text class="help">
-                    "Tab/Shift+Tab focus. i/a enters insert mode. Esc cancels from normal mode. Ctrl+Enter submits notes. q quits."
+                    "Tab/Shift+Tab focus. i/a enters insert mode. Esc cancels from normal mode. Enter submits notes in normal mode; Ctrl+Enter submits in either mode. q quits."
                 </Text>
             </Div>
         </Block>

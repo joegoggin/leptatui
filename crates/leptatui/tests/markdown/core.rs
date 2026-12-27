@@ -12,13 +12,13 @@
 /// - Unicode paragraph content and nested inline modifiers remain intact.
 /// - Link labels retain visible text while their target becomes focusable metadata.
 /// - Mixed nested lists retain loose paragraphs, empty items, and non-one starts.
-/// - Empty separator paragraphs retain one terminal row between blocks.
+/// - The fixture’s blank source lines separate the headings and body.
 #[test]
 fn markdown_core_fixture_builds_semantic_views() {
     let italic = Style::new().add_modifier(Modifier::ITALIC);
 
     let actual = markdown(CORE_FIXTURE);
-    let expected = div(separated_blocks((
+    let expected = separated_blocks((
         h1("One"),
         h2("Two"),
         h3("Three"),
@@ -55,7 +55,8 @@ fn markdown_core_fixture_builds_semantic_views() {
             list_item([paragraph("Last")]),
         ])
         .start(3),
-    )));
+    ));
+    let expected = div(expected);
     assert_eq!(actual.__focusable_count(), 1);
     assert_views_render_equally(&actual, &expected);
 }

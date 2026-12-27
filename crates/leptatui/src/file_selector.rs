@@ -387,122 +387,122 @@ impl DirectoryPreviewEntry {
 #[crate::component]
 #[allow(non_snake_case)]
 fn FileSelectorScreen(
-    initial_directory: Result<PathBuf, String>,
-    options: FileSelectorOptions,
-    set_file: ArcWriteSignal<Option<PathBuf>>,
-    screens: StandaloneScreenRegistry,
+    #[prop(static)] initial_directory: Result<PathBuf, String>,
+    #[prop(static)] options: FileSelectorOptions,
+    #[prop(static)] set_file: ArcWriteSignal<Option<PathBuf>>,
+    #[prop(static)] screens: StandaloneScreenRegistry,
 ) -> impl IntoView {
     crate::stylesheet! {
-        .file-selector => {
-            box_sizing: BoxSizing::BorderBox,
-            position: Position::Fixed,
+        .file-selector {
+            box_sizing: BoxSizing::BorderBox;
+            position: Position::Fixed;
             inset: Edges::new(
                 Length::cells(0.0).into(),
                 LengthAuto::Auto,
                 LengthAuto::Auto,
                 Length::cells(0.0).into()
-            ),
+            );
             size: LayoutSize::new(
                 Dimension::from(Length::vw(100.0)),
                 Dimension::from(Length::vh(100.0))
-            ),
-            z_index: ZIndex::Integer(i32::MAX),
-            display: Display::Flex,
-            flex_direction: FlexDirection::Column,
-            bg: Color::Reset,
-            fg: Color::White,
-            overflow: Axes::all(Overflow::Hidden),
+            );
+            z_index: ZIndex::Integer(i32::MAX);
+            display: Display::Flex;
+            flex_direction: FlexDirection::Column;
+            bg: Color::Reset;
+            fg: Color::White;
+            overflow: Axes::all(Overflow::Hidden);
 
-            &__header => {
+            &__header {
                 size: LayoutSize::new(
                     Dimension::Auto,
                     Dimension::from(Length::cells(1.0))
-                ),
-                flex_shrink: 0.0,
-                overflow: Axes::all(Overflow::Clip),
-                fg: Color::LightCyan,
-                modifier: Modifier::BOLD
+                );
+                flex_shrink: 0.0;
+                overflow: Axes::all(Overflow::Clip);
+                fg: Color::LightCyan;
+                modifier: Modifier::BOLD;
             }
 
-            &__panes => {
-                display: Display::Grid,
+            &__panes {
+                display: Display::Grid;
                 grid_template_columns: vec![
                     fractional_track(0.75),
                     fractional_track(1.0),
                     fractional_track(1.0)
-                ],
-                grid_template_rows: vec![fractional_track(1.0)],
-                flex_basis: Dimension::from(Length::cells(0.0)),
-                flex_grow: 1.0,
-                flex_shrink: 1.0,
+                ];
+                grid_template_rows: vec![fractional_track(1.0)];
+                flex_basis: Dimension::from(Length::cells(0.0));
+                flex_grow: 1.0;
+                flex_shrink: 1.0;
                 min_size: LayoutSize::new(
                     Dimension::from(Length::cells(0.0)),
                     Dimension::from(Length::cells(0.0))
-                ),
-                overflow: Axes::all(Overflow::Hidden)
+                );
+                overflow: Axes::all(Overflow::Hidden);
 
                 @media (max-width: 79) {
                     grid_template_columns: vec![
                         fractional_track(1.0),
                         fractional_track(1.0)
-                    ]
+                    ];
                 }
 
                 @media (max-width: 49) {
-                    grid_template_columns: vec![fractional_track(1.0)]
+                    grid_template_columns: vec![fractional_track(1.0)];
                 }
             }
 
-            &__parent => {
-                borders: Borders::ALL,
-                border_type: BorderType::Plain,
-                fg: Color::DarkGray,
-                overflow: Axes::all(Overflow::Hidden)
+            &__parent {
+                borders: Borders::ALL;
+                border_type: BorderType::Plain;
+                fg: Color::DarkGray;
+                overflow: Axes::all(Overflow::Hidden);
 
-                @media (max-width: 79) { display: Display::None }
+                @media (max-width: 79) { display: Display::None; }
             }
 
-            &__current => {
-                borders: Borders::ALL,
-                border_type: BorderType::Rounded,
-                overflow: Axes::all(Overflow::Hidden)
+            &__current {
+                borders: Borders::ALL;
+                border_type: BorderType::Rounded;
+                overflow: Axes::all(Overflow::Hidden);
             }
 
-            &__preview => {
-                borders: Borders::ALL,
-                border_type: BorderType::Plain,
-                overflow: Axes::all(Overflow::Hidden)
+            &__preview {
+                borders: Borders::ALL;
+                border_type: BorderType::Plain;
+                overflow: Axes::all(Overflow::Hidden);
 
-                @media (max-width: 49) { display: Display::None }
+                @media (max-width: 49) { display: Display::None; }
             }
 
-            &__source => { borders: Borders::NONE }
+            &__source { borders: Borders::NONE; }
 
-            &__row => {
-                borders: Borders::NONE,
-                border_type: BorderType::Plain,
-                padding: TuiSpacing::ZERO,
-                fg: Color::White,
-                bg: Color::Reset
+            &__row {
+                borders: Borders::NONE;
+                border_type: BorderType::Plain;
+                padding: TuiSpacing::ZERO;
+                fg: Color::White;
+                bg: Color::Reset;
 
-                &:focus => {
-                    fg: Color::Black,
-                    bg: Color::LightCyan,
-                    modifier: Modifier::BOLD
+                &:focus {
+                    fg: Color::Black;
+                    bg: Color::LightCyan;
+                    modifier: Modifier::BOLD;
                 }
             }
 
-            &__directory => { fg: Color::LightBlue }
-            &__symlink => { fg: Color::LightYellow }
-            &__error => { fg: Color::LightRed }
-            &__footer => {
+            &__directory { fg: Color::LightBlue; }
+            &__symlink { fg: Color::LightYellow; }
+            &__error { fg: Color::LightRed; }
+            &__footer {
                 size: LayoutSize::new(
                     Dimension::Auto,
                     Dimension::from(Length::cells(1.0))
-                ),
-                flex_shrink: 0.0,
-                overflow: Axes::all(Overflow::Clip),
-                fg: Color::DarkGray
+                );
+                flex_shrink: 0.0;
+                overflow: Axes::all(Overflow::Clip);
+                fg: Color::DarkGray;
             }
         }
     }
@@ -2066,7 +2066,17 @@ mod tests {
                 });
                 selector.select_with_options(FileSelectorOptions::new().starting_directory(&root));
 
-                let wide = render_active_selector(&screens, 88, 12).await;
+                let wide = tokio::time::timeout(std::time::Duration::from_secs(10), async {
+                    loop {
+                        let frame = render_active_selector_immediately(&screens, 88, 12);
+                        if rendered_text(&frame).contains("# Guide") {
+                            return frame;
+                        }
+                        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+                    }
+                })
+                .await
+                .expect("Markdown preview should finish loading");
                 let wide_buffer = wide.backend().buffer();
                 let wide_plain = symbol_positions(&wide, "┌", 88);
                 let wide_current = symbol_positions(&wide, "╭", 88);

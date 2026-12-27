@@ -15,6 +15,7 @@ use crate::stylesheet::{
     import::{StylesheetImports, UseImport, starts_use},
     media::{MediaBlock, starts_media},
     mixin::{Mixin, StylesheetMixins, starts_mixin},
+    theme::{Themes, starts_theme},
     variable::{StylesheetVariables, Variable},
 };
 
@@ -24,6 +25,7 @@ use super::rule::Rule;
 pub(in crate::stylesheet) struct StylesheetRoot {
     /// Parsed imported style modules in source order.
     imports: Vec<UseImport>,
+    themes: Themes,
     /// Parsed variable definitions in source order.
     variables: Vec<Variable>,
     /// Parsed mixin definitions in source order.
@@ -63,6 +65,11 @@ impl Parse for StylesheetRoot {
             imports.push(input.parse()?);
         }
 
+        let mut themes = Themes::default();
+        while starts_theme(input) {
+            themes.parse_directive(input)?;
+        }
+
         let mut variables = Vec::new();
         while input.peek(Token![$]) {
             variables.push(input.parse()?);
@@ -81,18 +88,20 @@ impl Parse for StylesheetRoot {
             } else {
                 items.push(StylesheetItem::Rule(input.parse()?));
             }
-
-            if input.peek(Token![,]) {
-                input.parse::<Token![,]>()?;
-            }
         }
 
-        if items.is_empty() && variables.is_empty() && mixins.is_empty() {
+        if items.is_empty()
+            && variables.is_empty()
+            && mixins.is_empty()
+            && themes.is_empty()
+            && !themes.has_selector()
+        {
             return Err(input.error("stylesheet! requires at least one rule, variable, or mixin"));
         }
 
         Ok(Self {
             imports,
+            themes,
             variables,
             mixins,
             items,
@@ -136,7 +145,9 @@ impl StylesheetRoot {
             mixins.insert(mixin)?;
         }
 
-        if self.items.is_empty() {
+        let has_themes = !self.themes.is_empty();
+        let mut stylesheet = self.themes.expand(&leptatui)?;
+        if self.items.is_empty() && !has_themes {
             let mut module = quote! { #leptatui::StyleModule::new() };
 
             for variable in &self.variables {
@@ -161,8 +172,6 @@ impl StylesheetRoot {
                 }
             });
         }
-
-        let mut stylesheet = quote! { #leptatui::Stylesheet::new() };
 
         for item in &self.items {
             stylesheet = item.expand(stylesheet, &variables, &imports, &mixins)?;

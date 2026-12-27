@@ -10,14 +10,14 @@
 #[component]
 fn MacroReplacedError() -> leptatui::ViewResult<impl leptatui::IntoView> {
     stylesheet! {
-        Block => {
-            borders: Borders::NONE !important,
-            bg: Color::Blue !important
+        Block {
+            borders: Borders::NONE !important;
+            bg: Color::Blue !important;
         }
-        Div => { display: Display::None !important }
-        H1 => { fg: Color::Green !important }
-        Paragraph => { fg: Color::Yellow !important }
-        Button => { display: Display::None !important }
+        Div { display: Display::None !important; }
+        H1 { fg: Color::Green !important; }
+        Paragraph { fg: Color::Yellow !important; }
+        Button { display: Display::None !important; }
     }
 
     let operation: std::io::Result<()> = Err(std::io::Error::other("hidden source"));
@@ -61,7 +61,8 @@ fn MacroLongError() -> leptatui::ViewResult<impl leptatui::IntoView> {
 fn MacroContextError() -> leptatui::ViewResult<impl leptatui::IntoView> {
     let operation: std::io::Result<()> = Err(std::io::Error::other("source detail"));
     if let Err(error) = operation {
-        leptatui::view_error!(error => "custom context");
+        let message = format!("custom context: {error}");
+        return Err(leptatui::ViewError::from(error).context(message));
     }
     text("unreachable")
 }
@@ -74,13 +75,13 @@ fn MacroContextError() -> leptatui::ViewResult<impl leptatui::IntoView> {
 #[component]
 fn MacroErrorRouteRoot() -> impl leptatui::IntoView {
     stylesheet! {
-        Block => {
-            borders: Borders::NONE !important,
-            bg: Color::Blue !important
+        Block {
+            borders: Borders::NONE !important;
+            bg: Color::Blue !important;
         }
-        H1 => { display: Display::None !important }
-        Paragraph => { display: Display::None !important }
-        Button => { display: Display::None !important }
+        H1 { display: Display::None !important; }
+        Paragraph { display: Display::None !important; }
+        Button { display: Display::None !important; }
     }
 
     view! {
@@ -104,7 +105,7 @@ fn MacroErrorRouteRoot() -> impl leptatui::IntoView {
 #[component]
 fn MacroShellErrorRoot() -> impl leptatui::IntoView {
     stylesheet! {
-        .shell => { fg: Color::LightCyan }
+        .shell { fg: Color::LightCyan; }
     }
 
     view! {

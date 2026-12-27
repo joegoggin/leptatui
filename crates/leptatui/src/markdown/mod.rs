@@ -35,7 +35,7 @@ use std::path::{Component, Path, PathBuf};
 
 use crossterm::event::{KeyCode, KeyEventKind, KeyModifiers};
 use leptos::prelude::{Effect, Get, GetUntracked, RwSignal, Set, WithUntracked};
-use pulldown_cmark::{Options, Parser};
+use pulldown_cmark::Options;
 
 use crate::{
     AnyView, EditorStatus, IntoView, KeyControl, ViewError, div, dynamic,
@@ -71,7 +71,8 @@ impl MarkdownOptions {
 
 /// Converts CommonMark source into a scrollable semantic document view.
 ///
-/// Uses [`MarkdownOptions::default`] and performs no filesystem access.
+/// Uses [`MarkdownOptions::default`]. Standalone local images are resolved
+/// relative to the working directory.
 ///
 /// # Examples
 ///
@@ -96,7 +97,7 @@ pub fn markdown(source: impl AsRef<str>) -> AnyView {
 
 /// Converts CommonMark source with explicit presentation options.
 ///
-/// Parsing is infallible and performs no filesystem access.
+/// Parsing is infallible. Unavailable local images render descriptive text.
 ///
 /// # Examples
 ///
@@ -144,9 +145,9 @@ fn markdown_with_options_and_source(
     link_base: &Path,
     source_path: Option<&Path>,
 ) -> AnyView {
-    let mut parser = Parser::new_ext(source, Options::ENABLE_TABLES);
+    let mut parser = block::MarkdownEvents::new(source, Options::ENABLE_TABLES);
     let mut context = MarkdownParseContext::new(link_base, source_path);
-    div(parse_blocks(&mut parser, None, options, &mut context)).into_view()
+    div(parse_blocks(&mut parser, None, 0, options, &mut context)).into_view()
 }
 
 /// Loads a UTF-8 Markdown file into a navigable semantic document view.
@@ -234,7 +235,38 @@ pub fn __markdown_element(
     source_file: &'static str,
     source_line: u32,
 ) -> AnyView {
-    let path = match absolute_markdown_path(path.as_ref()) {
+    crate::component(MarkdownElement::with_props(MarkdownElementProps {
+        path: path.as_ref().to_path_buf(),
+        options,
+        editable,
+        source_file,
+        source_line,
+    }))
+}
+
+/// Owns resources and editor subscriptions for one declarative Markdown source.
+///
+/// # Arguments
+///
+/// * `path` — Source file for this mounted instance.
+/// * `options` — Rendering options for this instance.
+/// * `editable` — Whether external editing shortcuts are enabled.
+/// * `source_file` — Calling Rust source file for errors.
+/// * `source_line` — Calling Rust source line for errors.
+///
+/// # Returns
+///
+/// An owned asynchronous Markdown view.
+#[crate::component]
+#[allow(non_snake_case)]
+fn MarkdownElement(
+    #[prop(static)] path: PathBuf,
+    #[prop(static)] options: MarkdownOptions,
+    #[prop(static)] editable: bool,
+    #[prop(static)] source_file: &'static str,
+    #[prop(static)] source_line: u32,
+) -> impl IntoView {
+    let path = match absolute_markdown_path(&path) {
         Ok(path) => path,
         Err(error) => {
             return markdown_element_error(error.to_string(), source_file, source_line);

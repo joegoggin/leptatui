@@ -1,27 +1,34 @@
-/// Verifies percent-encoded local Markdown paths load decoded filenames.
+/// Verifies Markdown navigation resolves encoded paths and anchors below images.
 ///
 /// # Example Under Test
 ///
 /// ```text
-/// reader.md: [Guide](Target%20Guide.md)
-/// Target Guide.md: # Encoded target
+/// reader.md: [Guide](Target%20Guide.md#encoded-target)
+/// Target Guide.md: local image, heading, and trailing text
 /// Tab, Enter
 /// ```
 ///
 /// # Assertions
 ///
 /// - Activating the link navigates to the decoded `Target Guide.md` path.
-/// - The linked Markdown document is loaded and rendered.
+/// - The link scrolls to the heading below the image.
+/// - Returning through history restores the source document and link focus.
 #[test]
 fn markdown_file_links_decode_percent_encoded_paths() -> Result<()> {
     let fixture_dir = markdown_fixture_dir("encoded-link-path");
     let markdown_path = fixture_dir.join("reader.md");
     let target_path = fixture_dir.join("Target Guide.md");
     fs::create_dir_all(&fixture_dir).expect("fixture directory should be created");
-    fs::write(&markdown_path, "[Guide](Target%20Guide.md)")
+    image::RgbImage::new(32, 16)
+        .save(fixture_dir.join("photo.png"))
+        .expect("fixture PNG should be written");
+    fs::write(&markdown_path, "[Guide](Target%20Guide.md#encoded-target)")
         .expect("source Markdown fixture should be written");
-    fs::write(&target_path, "# Encoded target")
-        .expect("target Markdown fixture should be written");
+    fs::write(
+        &target_path,
+        "![Photo](photo.png)\n\n# First heading\n\n## Encoded target\n\nFirst\n\nSecond\n\nThird",
+    )
+    .expect("target Markdown fixture should be written");
 
     let mut document = markdown_file(&markdown_path);
     document.handle_key_event(KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE))?;
@@ -31,8 +38,14 @@ fn markdown_file_links_decode_percent_encoded_paths() -> Result<()> {
         .downcast_ref::<MarkdownView>()
         .expect("file reader should return a Markdown boundary");
     assert_eq!(boundary.current_path(), target_path);
-    let rendered = rendered_view_lines(&document, 80, 3)?.concat();
-    assert!(rendered.contains("Encoded target"));
+    let rendered = rendered_view_lines(&document, 80, 3)?;
+    assert!(rendered[0].starts_with("## Encoded target"));
+    document.handle_key_event(KeyEvent::new(KeyCode::Char('H'), KeyModifiers::NONE))?;
+    assert_eq!(
+        document.downcast_ref::<MarkdownView>().unwrap().current_path(),
+        markdown_path
+    );
+    assert_eq!(document.__focused_control(), Some(crate::__private::FocusedControl::Link));
 
     fs::remove_dir_all(&fixture_dir).expect("fixture directory should be removed");
     Ok(())

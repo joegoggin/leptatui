@@ -10,7 +10,7 @@
 /// # Assertions
 ///
 /// - Markdown H1 through H6 use the same repeated `#` heading hierarchy.
-/// - Markdown headings use the semantic cyan-to-gray color palette.
+/// - Markdown headings use the same default foreground as paragraph text.
 /// - Long Unicode prose wraps across multiple terminal rows.
 /// - Ordered and unordered list markers remain visible.
 /// - Link labels remain visible without appended destinations.
@@ -35,15 +35,10 @@ fn markdown_fixtures_render_targeted_terminal_fragments() -> leptatui::app::Resu
         );
     }
     let core_cells = core.backend().buffer().content();
-    for (row, expected_color) in [
-        (0, Color::LightCyan),
-        (2, Color::LightBlue),
-        (4, Color::LightGreen),
-        (6, Color::LightYellow),
-        (8, Color::LightMagenta),
-        (10, Color::Gray),
-    ] {
-        assert_eq!(core_cells[row * 40].fg, expected_color);
+    let paragraph_row = core_lines.iter().position(|line| line.starts_with("This paragraph")).unwrap();
+    let body_foreground = core_cells[paragraph_row * 40].fg;
+    for row in [0, 2, 4, 6, 8, 10] {
+        assert_eq!(core_cells[row * 40].fg, body_foreground);
     }
     assert!(core_lines.iter().any(|line| line.contains("Unicode 界")));
     assert!(core_lines.iter().any(|line| line.contains("the guide")));
@@ -211,13 +206,14 @@ fn markdown_code_fixture_applies_options_and_renders_highlighting() -> leptatui:
 fn markdown_code_background_fills_the_block_interior() -> leptatui::app::Result<()> {
     let source = "```rust\nlet value = true;\n```\n";
     let document = markdown(source);
-    let terminal = render_view(document.as_view(), 24, 4)?;
+    let terminal = render_view(document.as_view(), 24, 6)?;
     let cells = terminal.backend().buffer().content();
     let background_at = |x: usize, y: usize| cells[y * 24 + x].bg;
-    let code_background = background_at(1, 1);
+    let code_background = background_at(3, 2);
 
     assert_eq!(background_at(22, 1), code_background);
-    assert_eq!(background_at(1, 2), code_background);
+    assert_eq!(background_at(3, 3), code_background);
+    assert_eq!(background_at(1, 4), code_background);
     assert_ne!(background_at(0, 0), code_background);
 
     Ok(())
@@ -267,5 +263,44 @@ fn markdown_fixtures_handle_empty_and_zero_sized_viewports() -> leptatui::app::R
         render_result?;
     }
 
+    Ok(())
+}
+
+/// Verifies Markdown code padding surrounds both the content and line-number gutter.
+///
+/// # Example Under Test
+///
+/// ````text
+/// ```text
+/// abcdefgh
+/// ```
+/// ````
+///
+/// # Assertions
+///
+/// - The top padding row is blank and shares the code background.
+/// - The code or gutter starts two columns from the border.
+/// - Narrow content wraps within the padded width.
+/// - The bottom padding row remains inside the border.
+#[test]
+fn markdown_code_blocks_pad_the_gutter_and_wrapped_source() -> leptatui::Result<()> {
+    let source = "```text\nabcdefgh\n```";
+    for (numbered, first_line, continuation) in [
+        (false, "│  abcdefg  │", "│  h        │"),
+        (true, "│  1 │ abc  │", "│      def  │"),
+    ] {
+        let document = markdown_with_options(source, MarkdownOptions::default().line_numbers(numbered));
+        let terminal = render_view(document.as_view(), 13, 10)?;
+        let lines = rendered_lines(&terminal);
+        assert!(lines[0].contains("text"));
+        assert_eq!(lines[1], "│           │");
+        assert_eq!(lines[2], first_line);
+        assert_eq!(lines[3], continuation);
+        let bottom = lines.iter().position(|line| line.starts_with('└')).unwrap();
+        assert_eq!(lines[bottom - 1], "│           │");
+        let buffer = terminal.backend().buffer();
+        assert_eq!(buffer[(1, 1)].bg, buffer[(3, 2)].bg);
+        assert_eq!(buffer[(11, (bottom - 1) as u16)].bg, buffer[(3, 2)].bg);
+    }
     Ok(())
 }

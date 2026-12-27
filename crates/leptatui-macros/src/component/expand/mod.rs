@@ -14,7 +14,7 @@ mod props;
 
 use proc_macro2::TokenStream;
 use quote::quote;
-use syn::{Error, ItemFn, Stmt};
+use syn::{Error, Expr, ItemFn, Stmt, parse_quote};
 
 use super::signature;
 
@@ -60,11 +60,36 @@ pub(super) fn component(input_fn: ItemFn) -> syn::Result<TokenStream> {
         }
     }
 
+    let accepts_children = props.iter().any(|prop| {
+        prop.ident == "children"
+            && matches!(prop.ty.as_ref(), syn::Type::Path(path) if path.path.segments.last().is_some_and(|segment| matches!(segment.ident.to_string().as_str(), "Children" | "ChildrenFn" | "ChildrenMut")))
+    });
+    let markup_doc = crate::view::catalog::markup_docs(accepts_children);
+    let semantic_props = if props.is_empty() {
+        quote! { () }
+    } else {
+        let props_ident = props::props_ident(&ident);
+        quote! { #props_ident }
+    };
     let props_api = expand_props_api(&vis, &ident, &props);
     let constructors = expand_constructors(&vis, &ident, &props);
     let setup_body = if fallible_error.is_some() {
         expand_fallible_body(&mut body.stmts, &leptatui)?
     } else {
+        if let Some(Stmt::Expr(tail, None)) = body.stmts.last_mut()
+            && let Expr::Macro(expression) = tail
+        {
+            let path = &expression.mac.path;
+            let prelude_todo = path.is_ident("todo");
+            let standard_todo = path.segments.len() == 2
+                && path.segments[1].ident == "todo"
+                && (path.segments[0].ident == "core" || path.segments[0].ident == "std");
+            if prelude_todo || standard_todo {
+                // A diverging expression needs a concrete type before view conversion.
+                let placeholder = &expression.mac;
+                *tail = parse_quote! { (|| -> #leptatui::AnyView { #placeholder })() };
+            }
+        }
         quote! { #body }
     };
     let setup_fn = expand_setup_fn(
@@ -79,8 +104,13 @@ pub(super) fn component(input_fn: ItemFn) -> syn::Result<TokenStream> {
     Ok(quote! {
         #props_api
 
+        impl #leptatui::__ide::__Component for #ident {
+            type Props = #semantic_props;
+        }
+
         #[allow(non_camel_case_types)]
         #(#attrs)*
+        #[doc = #markup_doc]
         #vis struct #ident {
             __leptatui_owner: #leptatui::prelude::Owner,
             __leptatui_view: #leptatui::AnyView,
@@ -570,11 +600,32 @@ fn expand_fallible_body(
     };
 
     let view = match tail {
-        Stmt::Expr(expression, None) => quote! { #expression },
-        Stmt::Macro(statement) if statement.semi_token.is_none() => {
-            let invocation = statement.mac;
+        Stmt::Expr(
+            syn::Expr::Macro(syn::ExprMacro {
+                mac: invocation, ..
+            }),
+            None,
+        )
+        | Stmt::Macro(syn::StmtMacro {
+            mac: invocation,
+            semi_token: None,
+            ..
+        }) => {
+            let path = &invocation.path;
+            if path.is_ident("todo")
+                || (path.segments.len() == 2
+                    && (path.segments[0].ident == "std" || path.segments[0].ident == "core")
+                    && path.segments[1].ident == "todo")
+            {
+                // The setup closure supplies the concrete result type.
+                return Ok(quote! {{
+                    #(#statements)*
+                    #invocation
+                }});
+            }
             quote! { #invocation }
         }
+        Stmt::Expr(expression, None) => quote! { #expression },
         statement => {
             return Err(Error::new_spanned(
                 statement,

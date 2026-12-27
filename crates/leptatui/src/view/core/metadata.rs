@@ -159,23 +159,20 @@ impl ViewType {
     /// stylesheet and inline declarations.
     pub(crate) fn default_style(self) -> TuiStyle {
         match self {
-            Self::H1 => TuiStyle::new()
-                .foreground(Color::LightCyan)
-                .modifier(Modifier::BOLD),
-            Self::H2 => TuiStyle::new()
-                .foreground(Color::LightBlue)
+            Self::H1 | Self::H2 => TuiStyle::new()
+                .foreground(Color::White)
                 .modifier(Modifier::BOLD),
             Self::H3 => TuiStyle::new()
-                .foreground(Color::LightGreen)
+                .foreground(Color::White)
                 .modifier(Modifier::BOLD | Modifier::ITALIC),
             Self::H4 => TuiStyle::new()
-                .foreground(Color::LightYellow)
+                .foreground(Color::White)
                 .modifier(Modifier::ITALIC),
             Self::H5 => TuiStyle::new()
-                .foreground(Color::LightMagenta)
+                .foreground(Color::White)
                 .modifier(Modifier::DIM | Modifier::ITALIC),
             Self::H6 => TuiStyle::new()
-                .foreground(Color::Gray)
+                .foreground(Color::White)
                 .modifier(Modifier::DIM),
             Self::Paragraph => TuiStyle::new().foreground(Color::White),
             Self::CodeBlock => TuiStyle::new().foreground(Color::LightBlue),
@@ -281,6 +278,13 @@ impl ViewType {
     }
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum ScrollReveal {
+    None,
+    Control,
+    Target,
+}
+
 /// Selector metadata stored with styleable render-tree views.
 #[derive(Clone, Debug)]
 pub struct StyleMetadata {
@@ -288,6 +292,8 @@ pub struct StyleMetadata {
     id: Option<String>,
     classes: Vec<String>,
     inline_style: Option<TuiStyle>,
+    /// Padding override at the semantic default layer.
+    default_padding: Option<TuiSpacing>,
     focused: bool,
     /// Current active pseudo-class state.
     active: bool,
@@ -297,7 +303,7 @@ pub struct StyleMetadata {
     visual: Cell<bool>,
     /// Current visited pseudo-class state.
     visited: Cell<bool>,
-    scroll_into_view_requested: Cell<bool>,
+    scroll_into_view_requested: Cell<ScrollReveal>,
     /// Pending request to align this view with an overflowing parent's top.
     scroll_to_anchor_requested: Cell<bool>,
     scroll_to_top_key_pending: Cell<bool>,
@@ -332,12 +338,13 @@ impl StyleMetadata {
             id: None,
             classes: Vec::new(),
             inline_style: None,
+            default_padding: None,
             focused: false,
             active: false,
             insert: Cell::new(false),
             visual: Cell::new(false),
             visited: Cell::new(false),
-            scroll_into_view_requested: Cell::new(false),
+            scroll_into_view_requested: Cell::new(ScrollReveal::None),
             scroll_to_anchor_requested: Cell::new(false),
             scroll_to_top_key_pending: Cell::new(false),
             scroll_offsets: Cell::new(Axes::all(0)),
@@ -347,6 +354,26 @@ impl StyleMetadata {
             paint_order: Cell::new(None),
             layout_state: Cell::new(LayoutState::Uncomputed),
         }
+    }
+
+    /// Sets the padding applied before authored stylesheet and inline rules.
+    ///
+    /// # Arguments
+    ///
+    /// * `padding` — Replacement for the view type's default padding.
+    pub(crate) fn set_default_padding(&mut self, padding: TuiSpacing) {
+        self.default_padding = Some(padding);
+    }
+
+    /// Returns the semantic style defaults for this view.
+    ///
+    /// # Returns
+    ///
+    /// A [`TuiStyle`] including the instance's default padding.
+    pub(crate) fn default_style(&self) -> TuiStyle {
+        let mut style = self.view_type.default_style();
+        style.padding = self.default_padding.or(style.padding);
+        style
     }
 
     /// Returns the style selector view type.
@@ -476,7 +503,7 @@ impl StyleMetadata {
 
     /// Returns whether this view requested focus visibility scrolling.
     pub(crate) fn scroll_into_view_requested(&self) -> bool {
-        self.scroll_into_view_requested.get()
+        self.scroll_into_view_requested.get() != ScrollReveal::None
     }
 
     /// Returns the current vertical scroll offset.
@@ -654,14 +681,31 @@ impl StyleMetadata {
         self.content_extent.set(previous.content_extent.get());
     }
 
+    /// Assigns focus and requests a reveal for keyboard traversal.
+    pub(crate) fn set_traversal_focus(&mut self, focused: bool) {
+        self.set_focused(focused);
+        let request = if focused && super::events::tab_focus_in_progress() {
+            ScrollReveal::Control
+        } else {
+            ScrollReveal::None
+        };
+        self.scroll_into_view_requested.set(request);
+    }
+
+    pub(crate) fn full_control_reveal_requested(&self) -> bool {
+        self.scroll_into_view_requested.get() == ScrollReveal::Control
+    }
+
     /// Requests that this view be scrolled into visible overflow bounds.
     pub(crate) fn request_scroll_into_view(&self) {
-        self.scroll_into_view_requested.set(true);
+        if !self.full_control_reveal_requested() {
+            self.scroll_into_view_requested.set(ScrollReveal::Target);
+        }
     }
 
     /// Clears a pending focus visibility scroll request.
     pub(crate) fn clear_scroll_into_view_request(&self) {
-        self.scroll_into_view_requested.set(false);
+        self.scroll_into_view_requested.set(ScrollReveal::None);
     }
 
     /// Requests that this view be aligned to the top of an overflowing parent.
@@ -859,6 +903,7 @@ impl PartialEq for StyleMetadata {
             && self.id == other.id
             && self.classes == other.classes
             && self.inline_style == other.inline_style
+            && self.default_padding == other.default_padding
             && self.focused == other.focused
             && self.active == other.active
             && self.insert.get() == other.insert.get()

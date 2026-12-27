@@ -40,9 +40,9 @@ fn markdown_maps_fenced_code_languages_and_fallbacks() {
     assert_eq!(
         markdown(source),
         div(separate_blocks(views![
-            code_block("fn main() {}\n").language("rust"),
-            code_block("let value = true;\n").language("rs"),
-            code_block("plain\n").language("unknown-language"),
+            expected_code_block("fn main() {}\n").language("rust"),
+            expected_code_block("let value = true;\n").language("rs"),
+            expected_code_block("plain\n").language("unknown-language"),
         ])),
     );
 }
@@ -62,7 +62,7 @@ fn markdown_maps_fenced_code_languages_and_fallbacks() {
 ///
 /// - An empty fence produces an empty unlabeled code block.
 /// - Indented Unicode source produces an unlabeled plain code block.
-/// - Both mappings preserve the code-block builder defaults.
+/// - Both mappings include Markdown’s default code padding.
 /// - An empty separator paragraph retains one terminal row between blocks.
 #[test]
 fn markdown_maps_empty_and_indented_code_blocks() {
@@ -71,8 +71,16 @@ fn markdown_maps_empty_and_indented_code_blocks() {
     assert_eq!(
         markdown(source),
         div(separate_blocks(views![
-            code_block(""),
-            code_block("plain 界\n"),
+            expected_code_block(""),
+            expected_code_block("plain 界\n"),
         ])),
     );
+}
+
+
+/// Builds the expected code view with Markdown's default padding.
+fn expected_code_block(source: &str) -> CodeBlockView {
+    let mut view = code_block(source);
+    view.metadata.set_default_padding(TuiSpacing::new(2, 2, 1, 1));
+    view
 }

@@ -3,7 +3,7 @@
 use leptatui::prelude::*;
 
 use crate::{
-    layouts::{RootLayout, RootLayoutProps},
+    layouts::RootLayout,
     pages::{HomePage, NotFoundPage, ViewerPage},
 };
 
@@ -27,7 +27,7 @@ pub(crate) fn AppRouter(#[prop(into)] initial_path: String) -> impl IntoView {
     });
 
     view! {
-        <Router initial_path=initial_path>
+        <Router initial_path={initial_path.get()}>
             <RootLayout>
                 <Routes fallback=NotFoundPage>
                     <Route path="/" view=HomePage />

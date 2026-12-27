@@ -1,6 +1,7 @@
 //! Shared rendering and vertical-geometry helpers.
 
 use ratatui::{
+    style::{Modifier, Style},
     text::Text,
     widgets::{Paragraph, Wrap},
 };
@@ -20,6 +21,38 @@ pub(crate) fn semantic_paragraph(content: &Text<'static>, style: TuiStyle) -> Pa
     Paragraph::new(content.clone())
         .style(style.to_ratatui_style())
         .wrap(Wrap { trim: false })
+}
+
+/// Renders a link with its underline applied to the label glyphs.
+pub(crate) fn render_link_label(
+    ctx: &mut RenderCtx<'_, '_>,
+    metadata: &StyleMetadata,
+    content: &Text<'static>,
+    mut style: TuiStyle,
+) {
+    let mut label = content.clone();
+    if let Some(modifiers) = &mut style.modifiers
+        && modifiers.contains(Modifier::UNDERLINED)
+    {
+        modifiers.remove(Modifier::UNDERLINED);
+        label.style = Style::new()
+            .add_modifier(Modifier::UNDERLINED)
+            .patch(label.style);
+    }
+
+    let paragraph = Paragraph::new(label)
+        .style(style.to_ratatui_style())
+        .wrap(Wrap { trim: false });
+    if let Some(geometry) = ctx.active_layout_geometry(metadata) {
+        ctx.with_area(geometry.border_box, |ctx| {
+            ctx.render_widget(style.to_block());
+        });
+        ctx.with_area(geometry.content_box, |ctx| {
+            ctx.render_widget(paragraph);
+        });
+    } else {
+        ctx.render_widget(paragraph);
+    }
 }
 
 /// Converts a line count into a saturated terminal height.
@@ -119,12 +152,27 @@ pub(crate) fn scroll_span_into_view(
     viewport_height: u16,
     max_scroll_offset: u16,
 ) {
+    metadata.set_scroll_offset(reveal_span_offset(
+        metadata.scroll_offset(),
+        span,
+        viewport_height,
+        max_scroll_offset,
+    ));
+}
+
+/// Computes the scroll offset that would reveal the span during painting.
+pub(crate) fn reveal_span_offset(
+    current: u16,
+    span: VerticalSpan,
+    viewport_height: u16,
+    max_scroll_offset: u16,
+) -> u16 {
     if viewport_height == 0 {
-        return;
+        return current;
     }
 
     let viewport_height = u32::from(viewport_height);
-    let current = u32::from(metadata.scroll_offset().min(max_scroll_offset));
+    let current = u32::from(current.min(max_scroll_offset));
     let viewport_bottom = current.saturating_add(viewport_height);
     let next = if span.top < current {
         span.top
@@ -139,5 +187,5 @@ pub(crate) fn scroll_span_into_view(
     }
     .min(u32::from(max_scroll_offset));
 
-    metadata.set_scroll_offset(u16::try_from(next).unwrap_or(u16::MAX));
+    u16::try_from(next).unwrap_or(u16::MAX)
 }

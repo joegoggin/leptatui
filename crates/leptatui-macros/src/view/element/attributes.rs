@@ -23,27 +23,31 @@ impl Element {
         let element_name = self.name.to_string();
         let mut attrs = Vec::with_capacity(self.attrs.len());
 
+        let accepted = crate::view::catalog::attributes(&element_name);
         for attr in &self.attrs {
-            let kind = match attr.name.to_string().as_str() {
+            let attr_name = attr.name.to_string();
+            let supported = accepted.contains(&attr_name.as_str());
+            let kind = match attr_name.as_str() {
                 "class" => AttrKind::Class,
                 "id" => AttrKind::Id,
                 "style" => AttrKind::Style,
                 "src" if element_name == "Image" => AttrKind::ImageSource,
-                "src" if element_name == "Markdown" => AttrKind::MarkdownSrc,
+                "src" if supported => AttrKind::MarkdownSrc,
                 "src" => {
                     return Err(Error::new_spanned(
                         &attr.name,
                         "view! src attribute is only supported on Image or Markdown",
                     ));
                 }
-                "href" if element_name == "Link" => AttrKind::Href,
+                "source" if supported => AttrKind::MarkdownSource,
+                "href" if supported => AttrKind::Href,
                 "href" => {
                     return Err(Error::new_spanned(
                         &attr.name,
                         "view! href attribute is only supported on Link",
                     ));
                 }
-                "alt" if element_name == "Image" => AttrKind::Alt,
+                "alt" if supported => AttrKind::Alt,
                 "alt" => {
                     return Err(Error::new_spanned(
                         &attr.name,
@@ -60,83 +64,77 @@ impl Element {
                         "view! value attribute is only supported on Input, TextArea, or ProgressBar",
                     ));
                 }
-                "label" if element_name == "ProgressBar" => AttrKind::Label,
+                "label" if supported => AttrKind::Label,
                 "label" => {
                     return Err(Error::new_spanned(
                         &attr.name,
                         "view! label attribute is only supported on ProgressBar",
                     ));
                 }
-                "placeholder" if matches!(element_name.as_str(), "Input" | "TextArea") => {
-                    AttrKind::Placeholder
-                }
+                "placeholder" if supported => AttrKind::Placeholder,
                 "placeholder" => {
                     return Err(Error::new_spanned(
                         &attr.name,
                         "view! placeholder attribute is only supported on Input or TextArea",
                     ));
                 }
-                "on_press" if element_name == "Button" => AttrKind::OnPress,
+                "on_press" if supported => AttrKind::OnPress,
                 "on_press" => {
                     return Err(Error::new_spanned(
                         &attr.name,
                         "view! on_press attribute is only supported on Button",
                     ));
                 }
-                "on_submit" if element_name == "Form" => AttrKind::OnSubmit,
+                "on_submit" if supported => AttrKind::OnSubmit,
                 "on_submit" => {
                     return Err(Error::new_spanned(
                         &attr.name,
                         "view! on_submit attribute is only supported on Form",
                     ));
                 }
-                "on_cancel" if element_name == "Form" => AttrKind::OnCancel,
+                "on_cancel" if supported => AttrKind::OnCancel,
                 "on_cancel" => {
                     return Err(Error::new_spanned(
                         &attr.name,
                         "view! on_cancel attribute is only supported on Form",
                     ));
                 }
-                "on_input" if matches!(element_name.as_str(), "Input" | "TextArea") => {
-                    AttrKind::OnInput
-                }
+                "on_input" if supported => AttrKind::OnInput,
                 "on_input" => {
                     return Err(Error::new_spanned(
                         &attr.name,
                         "view! on_input attribute is only supported on Input or TextArea",
                     ));
                 }
-                "start" if element_name == "OrderedList" => AttrKind::Start,
+                "start" if supported => AttrKind::Start,
                 "start" => {
                     return Err(Error::new_spanned(
                         &attr.name,
                         "view! start attribute is only supported on OrderedList",
                     ));
                 }
-                "alignment" if element_name == "TableCell" => AttrKind::Alignment,
+                "alignment" if supported => AttrKind::Alignment,
                 "alignment" => {
                     return Err(Error::new_spanned(
                         &attr.name,
                         "view! alignment attribute is only supported on TableCell",
                     ));
                 }
-                "language" if element_name == "CodeBlock" => AttrKind::Language,
+                "language" if supported => AttrKind::Language,
                 "language" => {
                     return Err(Error::new_spanned(
                         &attr.name,
                         "view! language attribute is only supported on CodeBlock",
                     ));
                 }
-                "line_numbers" if matches!(element_name.as_str(), "CodeBlock" | "Markdown") => {
-                    AttrKind::LineNumbers
-                }
+                "line_numbers" if supported => AttrKind::LineNumbers,
                 "line_numbers" => {
                     return Err(Error::new_spanned(
                         &attr.name,
                         "view! line_numbers attribute is only supported on CodeBlock or Markdown",
                     ));
                 }
-                "editable" if element_name == "Markdown" => AttrKind::Editable,
+                "editable" if supported => AttrKind::Editable,
                 "editable" => {
                     return Err(Error::new_spanned(
                         &attr.name,
@@ -162,7 +160,7 @@ impl Element {
                             "unsupported view! attribute; expected class, id, style, value, or label"
                         }
                         "Markdown" => {
-                            "unsupported view! attribute; expected class, id, style, src, line_numbers, or editable"
+                            "unsupported view! attribute; expected class, id, style, src, source, line_numbers, or editable"
                         }
                         "OrderedList" => {
                             "unsupported view! attribute; expected class, id, style, or start"
@@ -206,6 +204,52 @@ impl Element {
         view: TokenStream,
         attrs: &[ValidatedAttr<'_>],
     ) -> Result<TokenStream> {
+        self.expand_attrs_with_tracking(view, attrs, true)
+    }
+
+    /// Expands concrete semantic attributes inside an already tracked parent.
+    ///
+    /// # Arguments
+    ///
+    /// * `view` — Concrete semantic node.
+    /// * `attrs` — Validated attributes applied directly to that node.
+    ///
+    /// # Returns
+    ///
+    /// A [`TokenStream`] of fluent setters without nested binding boundaries.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`syn::Error`] for invalid or duplicate attributes.
+    pub(super) fn expand_static_attrs(
+        &self,
+        view: TokenStream,
+        attrs: &[ValidatedAttr<'_>],
+    ) -> Result<TokenStream> {
+        self.expand_attrs_with_tracking(view, attrs, false)
+    }
+
+    /// Applies fluent setters using either local bindings or parent tracking.
+    ///
+    /// # Arguments
+    ///
+    /// * `view` — Expanded node constructor.
+    /// * `attrs` — Validated attributes.
+    /// * `track` — Whether expressions need their own binding boundary.
+    ///
+    /// # Returns
+    ///
+    /// A [`TokenStream`] containing the configured node.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`syn::Error`] for malformed attributes.
+    fn expand_attrs_with_tracking(
+        &self,
+        view: TokenStream,
+        attrs: &[ValidatedAttr<'_>],
+        track: bool,
+    ) -> Result<TokenStream> {
         for (index, current) in attrs.iter().enumerate() {
             if let Some(duplicate) = attrs[index + 1..]
                 .iter()
@@ -222,12 +266,39 @@ impl Element {
         }
 
         let mut expanded = view;
+        let mut binding = quote! { __leptatui_view };
+        let mut has_binding = false;
+        let mut captured_expressions = Vec::new();
 
         for ValidatedAttr { attr, kind } in attrs {
-            let value = attr.value.to_tokens();
-            expanded = match kind {
-                AttrKind::Class => quote! { (#expanded).with_classes(#value) },
-                AttrKind::Id => quote! { (#expanded).with_id(#value) },
+            let setup_only = matches!(
+                kind,
+                AttrKind::OnPress
+                    | AttrKind::OnSubmit
+                    | AttrKind::OnCancel
+                    | AttrKind::OnInput
+                    | AttrKind::Href
+                    | AttrKind::MarkdownSrc
+                    | AttrKind::MarkdownSource
+                    | AttrKind::Editable
+            ) || (self.name == "Markdown" && *kind == AttrKind::LineNumbers);
+            let reactive = track && !attr.value.is_literal() && !setup_only;
+            if reactive {
+                captured_expressions.push(syn::parse2::<syn::Expr>(attr.value.to_tokens())?);
+            }
+            let value = if reactive || !track {
+                attr.value.repeat_tokens()
+            } else {
+                attr.value.to_tokens()
+            };
+            let target = if reactive {
+                binding.clone()
+            } else {
+                expanded.clone()
+            };
+            let next = match kind {
+                AttrKind::Class => quote! { (#target).with_classes(#value) },
+                AttrKind::Id => quote! { (#target).with_id(#value) },
                 AttrKind::Style => {
                     if attr.value.is_literal() {
                         return Err(Error::new_spanned(
@@ -236,54 +307,72 @@ impl Element {
                         ));
                     }
 
-                    quote! { (#expanded).with_inline_style(#value) }
+                    quote! { (#target).with_inline_style(#value) }
                 }
                 AttrKind::OnPress => {
                     reject_literal_callback(attr, "on_press")?;
-                    quote! { (#expanded).on_press(#value) }
+                    quote! { (#target).on_press(#value) }
                 }
                 AttrKind::OnSubmit => {
                     reject_literal_callback(attr, "on_submit")?;
-                    quote! { (#expanded).on_submit(#value) }
+                    quote! { (#target).on_submit(#value) }
                 }
                 AttrKind::OnCancel => {
                     reject_literal_callback(attr, "on_cancel")?;
-                    quote! { (#expanded).on_cancel(#value) }
+                    quote! { (#target).on_cancel(#value) }
                 }
-                AttrKind::InputValue => expanded,
-                AttrKind::ImageSource => expanded,
-                AttrKind::ProgressValue => expanded,
-                AttrKind::MarkdownSrc => expanded,
-                AttrKind::Href => expanded,
-                AttrKind::Placeholder => quote! { (#expanded).placeholder(#value) },
-                AttrKind::Alt => quote! { (#expanded).alt(#value) },
-                AttrKind::Label => quote! { (#expanded).label(#value) },
+                AttrKind::InputValue if reactive => {
+                    quote! { (#target).__value(#value, __leptatui_initial) }
+                }
+                AttrKind::InputValue => {
+                    reject_literal_typed_attr(attr, "value", "RwSignal<String>")?;
+                    target
+                }
+                AttrKind::ImageSource if reactive => {
+                    quote! { (#target).__value(#value, __leptatui_initial) }
+                }
+                AttrKind::ImageSource => target,
+                AttrKind::ProgressValue if reactive => {
+                    quote! { (#target).__value(#value, __leptatui_initial) }
+                }
+                AttrKind::ProgressValue => target,
+                AttrKind::MarkdownSrc | AttrKind::MarkdownSource => target,
+                AttrKind::Href => target,
+                AttrKind::Placeholder => quote! { (#target).placeholder(#value) },
+                AttrKind::Alt => quote! { (#target).alt(#value) },
+                AttrKind::Label => quote! { (#target).label(#value) },
                 AttrKind::Start => {
                     reject_literal_typed_attr(attr, "start", "usize")?;
-                    quote! { (#expanded).start(#value) }
+                    quote! { (#target).start(#value) }
                 }
                 AttrKind::Alignment => {
                     reject_literal_typed_attr(attr, "alignment", "CellAlignment")?;
-                    quote! { (#expanded).alignment(#value) }
+                    quote! { (#target).alignment(#value) }
                 }
-                AttrKind::Language => quote! { (#expanded).language(#value) },
+                AttrKind::Language => quote! { (#target).language(#value) },
                 AttrKind::LineNumbers if self.name == "Markdown" => {
                     reject_literal_typed_attr(attr, "line_numbers", "bool")?;
-                    expanded
+                    target
                 }
                 AttrKind::LineNumbers => {
                     reject_literal_typed_attr(attr, "line_numbers", "bool")?;
-                    quote! { (#expanded).line_numbers(#value) }
+                    quote! { (#target).line_numbers(#value) }
                 }
                 AttrKind::Editable => {
                     reject_literal_typed_attr(attr, "editable", "bool")?;
-                    expanded
+                    target
                 }
                 AttrKind::OnInput => {
                     reject_literal_callback(attr, "on_input")?;
-                    quote! { (#expanded).on_input(#value) }
+                    quote! { (#target).on_input(#value) }
                 }
             };
+            if reactive {
+                binding = next;
+                has_binding = true;
+            } else {
+                expanded = next;
+            }
 
             if !matches!(
                 *kind,
@@ -295,6 +384,7 @@ impl Element {
                     | AttrKind::ImageSource
                     | AttrKind::ProgressValue
                     | AttrKind::MarkdownSrc
+                    | AttrKind::MarkdownSource
                     | AttrKind::Href
                     | AttrKind::Style
                     | AttrKind::Start
@@ -311,6 +401,58 @@ impl Element {
             }
         }
 
-        Ok(expanded)
+        if has_binding {
+            let leptatui = crate::crate_path::leptatui();
+            let captures = crate::view::captures::capture_values(&captured_expressions);
+            Ok(quote! {{
+                let __leptatui_node = #expanded;
+                #captures
+                #leptatui::__private::__bind(__leptatui_node, move |__leptatui_view, __leptatui_initial| #binding)
+            }})
+        } else {
+            Ok(expanded)
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    //! Checks editor attribute metadata against the actual macro validator.
+
+    use super::*;
+    use crate::view::catalog;
+
+    /// Verifies built-in attribute suggestions agree with parser validation.
+    ///
+    /// # Example Under Test
+    ///
+    /// ```text
+    /// Every non-routing built-in paired with every documented attribute name.
+    /// ```
+    ///
+    /// # Assertions
+    ///
+    /// - Accepted and rejected attributes match the editor catalog for each tag.
+    #[test]
+    fn editor_catalog_matches_attribute_validation() {
+        let candidates: std::collections::BTreeSet<_> = catalog::ELEMENTS
+            .iter()
+            .flat_map(|(name, _, _)| catalog::attributes(name))
+            .collect();
+        for (name, _, _) in catalog::ELEMENTS {
+            if matches!(*name, "A" | "Routes" | "Route" | "ParentRoute" | "Outlet") {
+                continue;
+            }
+            let accepted = catalog::attributes(name);
+            for attr in &candidates {
+                let element: Element =
+                    syn::parse_str(&format!("<{name} {attr}={{value}} />")).unwrap();
+                assert_eq!(
+                    element.validate_attrs().is_ok(),
+                    accepted.contains(attr),
+                    "{name}.{attr}"
+                );
+            }
+        }
     }
 }

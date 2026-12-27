@@ -16,13 +16,17 @@
 //! - `markdown` — CommonMark parsing and semantic view conversion.
 //! - [`route`] — Signal-backed route state helpers for page switches.
 //! - [`resource`] — Signal-backed async resource state helpers.
-//! - [`mod@view`] — Basic renderable view builders for hand-written terminal UI.
+//! - [`mod@view`] — Terminal view types and low-level construction interfaces.
 //! - [`prelude`] — Common imports for application code.
+//! - [`prop`] — Constant and deferred component data inputs.
 //! - [`style`] — Styling and spacing helpers built on Ratatui types.
 //! - `terminal_image` — Terminal graphics detection, caching, and fallbacks.
 //!
 //! # Public API Shape
 //!
+//! Author application structure with [`macro@view`] and styles with
+//! [`macro@stylesheet`]. Direct constructors and fluent style builders are
+//! low-level escape hatches and an anti-pattern for ordinary application UI.
 //! Application code should normally import [`prelude`] and run a root component
 //! with `App::new(view).run().await`. Explicit module or top-level imports remain
 //! available for lower-level manual rendering and style inspection.
@@ -44,8 +48,7 @@
 //!
 //! Component setup that can fail returns [`ViewResult<impl IntoView>`]. The
 //! [`macro@component`] supports `?` and automatically wraps the final bare
-//! view expression. [`view_error!`] returns an intentional custom error, with
-//! an optional source-preserving form:
+//! view expression. [`view_error!`] returns an intentional custom error:
 //!
 //! ```
 //! use leptatui::prelude::*;
@@ -54,7 +57,7 @@
 //! fn Fallible() -> ViewResult<impl IntoView> {
 //!     let result: std::io::Result<()> = Ok(());
 //!     if let Err(error) = result {
-//!         view_error!(error => "failed to prepare the view");
+//!         view_error!("failed to prepare the view: {error}");
 //!     }
 //!     view! { <Text>"Ready"</Text> }
 //! }
@@ -75,28 +78,30 @@
 //!
 //! [`DivView`] is the generic multi-child layout container and defaults to
 //! block flow. [`BlockView`] adds bordered single-child chrome while using the
-//! same computed layout path. Typed [`TuiStyle`] values and
-//! [`macro@stylesheet`] declarations configure block, flexbox, grid, overflow,
-//! positioning, stacking, and terminal-relative geometry without exposing
+//! same computed layout path. [`macro@stylesheet`] declarations configure block,
+//! flexbox, grid, overflow, positioning, stacking, and terminal-relative geometry
+//! without exposing
 //! layout-engine types.
 //!
 //! ```
 //! use leptatui::prelude::*;
 //!
-//! let layout = div((
-//!     text("Main"),
-//!     text("Sidebar"),
-//! ))
-//! .with_inline_style(
-//!     TuiStyle::new()
-//!         .display(Display::Flex)
-//!         .gap(Axes::all(Length::cells(1.0)))
-//!         .size(LayoutSize::new(
-//!             Dimension::from(Length::percent(100.0)),
-//!             Dimension::Auto,
-//!         )),
-//! );
-//! let _ = layout;
+//! #[component]
+//! fn Layout() -> impl IntoView {
+//!     stylesheet! {
+//!         .layout {
+//!             display: Display::Flex;
+//!             gap: Axes::all(Length::cells(1.0));
+//!             size: LayoutSize::new(
+//!                 Dimension::from(Length::percent(100.0)),
+//!                 Dimension::Auto,
+//!             );
+//!         }
+//!     }
+//!     view! {
+//!         <Div class="layout"><Text>"Main"</Text><Text>"Sidebar"</Text></Div>
+//!     }
+//! }
 //! ```
 //!
 //! Visible styleable views retain a [`LayoutGeometry`] snapshot containing
@@ -105,18 +110,19 @@
 //! cumulatively into terminal cells. See [`style`] for the complete typed
 //! vocabulary and current intrinsic-sizing differences.
 //!
-//! Standard components are available as builders such as [`input`],
-//! [`text_area`], [`form`], [`image()`], and [`progress_bar`] and as PascalCase
-//! tags in [`macro@view`]. `Input` and `TextArea` are controlled editable views:
-//! callers pass the current value and handle proposed updates through
-//! `on_input`. Editable controls start in Vim-style normal mode and support
+//! Use standard components as PascalCase tags in [`macro@view`]. `Input` and
+//! `TextArea` are controlled editable views:
+//! callers supply a [`RwSignal<String>`](leptos::prelude::RwSignal), which edits
+//! update automatically. `view!` tracks the bound signal while retaining editing
+//! state. An optional zero-argument `on_input` notification runs after each edit
+//! updates the signal. Editable controls start in Vim-style normal mode and support
 //! insert, normal, and visual editing commands, including submit and cancel
 //! integration when they are nested in a `Form`. `Image` uses path-backed
 //! [`ImageSource`] values, renders through supported terminal graphics
 //! protocols, and falls back to deterministic text when graphics support is
 //! unavailable. `ProgressBar` renders a clamped `0.0..=1.0` gauge with an
-//! optional label. [`link`] creates a standalone URL or local-path control;
-//! the equivalent tag is `<Link href="https://example.com">"label"</Link>`.
+//! optional label. Use `<Link href="https://example.com">"label"</Link>`
+//! for a standalone URL or local-path control.
 //! Links receive focus with Tab or Shift+Tab and activate with Enter or Space.
 //! Moving the pointer over an interactive control focuses it, left-clicking a
 //! button or link activates it, and vertical or horizontal mouse-wheel events
@@ -124,108 +130,80 @@
 //!
 //! # Semantic Documents and Markdown
 //!
-//! Semantic headings are available through [`h1`] through [`h6`], and
-//! [`paragraph`] creates unmodified body text. [`code_block`] creates a
-//! bordered, width-aware source view with optional syntax highlighting through
-//! the terminal's ANSI palette and optional line numbers. [`ordered_list`] and
-//! [`unordered_list`] group block-oriented [`list_item`] values with terminal
-//! markers. [`table`] groups semantic table sections, rows, and aligned cells
+//! Use `H1` through `H6` for semantic headings and `Paragraph` for unmodified
+//! body text. `CodeBlock` creates a bordered, width-aware source view with
+//! optional syntax highlighting through
+//! the terminal's ANSI palette and optional line numbers. `OrderedList` and
+//! `UnorderedList` group block-oriented `ListItem` values with terminal
+//! markers. `Table` groups semantic table sections, rows, and aligned cells
 //! into a bordered responsive grid. These semantic views accept
 //! owned Ratatui rich text, wrap to the available width, and contribute their
 //! wrapped height to parent layouts. Code wraps instead of scrolling
 //! horizontally, unknown language tokens retain plain source, and table cells
 //! contain inline text rather than nested block views in the v1 API.
 //!
-//! Builder configuration methods set ordered-list starts, table-cell
-//! alignment, and code presentation:
+//! Use [`macro@view`] attributes for ordered-list starts, table-cell alignment,
+//! code presentation, and [`macro@stylesheet`] for semantic type selectors:
 //!
 //! ```
 //! use leptatui::prelude::*;
 //!
-//! let document = div((
-//!     h1("Guide"),
-//!     ordered_list([list_item((
-//!         paragraph("Parent item"),
-//!         unordered_list([list_item([paragraph("Nested item")])]),
-//!     ))])
-//!     .start(3),
-//!     table([
-//!         table_head([table_row([
-//!             table_cell("Component"),
-//!             table_cell("Status").alignment(CellAlignment::Center),
-//!         ])]),
-//!         table_body([table_row([
-//!             table_cell("CodeBlock"),
-//!             table_cell("Ready").alignment(CellAlignment::Right),
-//!         ])]),
-//!     ]),
-//!     code_block("fn main() {}")
-//!         .language("rust")
-//!         .line_numbers(true),
-//! ));
-//! # let _ = document;
-//! ```
-//!
-//! The [`macro@view`] and [`macro@stylesheet`] macros expose the same semantic
-//! structure and type selectors:
-//!
-//! ```
-//! use leptatui::prelude::*;
-//!
-//! let _styles = stylesheet! {
-//!     H1 => { fg: Color::LightCyan }
-//!     OrderedList => { fg: Color::LightGreen }
-//!     TableHead => { fg: Color::LightCyan }
-//!     CodeBlock => { fg: Color::LightBlue }
-//! };
-//! let document = view! {
-//!     <Div>
-//!         <H1>"Guide"</H1>
-//!         <OrderedList start=3>
-//!             <ListItem>
-//!                 <Paragraph>"Parent item"</Paragraph>
-//!                 <UnorderedList>
-//!                     <ListItem><Paragraph>"Nested item"</Paragraph></ListItem>
-//!                 </UnorderedList>
-//!             </ListItem>
-//!         </OrderedList>
-//!         <Table>
-//!             <TableHead>
-//!                 <TableRow>
-//!                     <TableCell>"Component"</TableCell>
-//!                     <TableCell alignment={CellAlignment::Center}>"Status"</TableCell>
-//!                 </TableRow>
-//!             </TableHead>
-//!             <TableBody>
-//!                 <TableRow>
-//!                     <TableCell>"CodeBlock"</TableCell>
-//!                     <TableCell alignment={CellAlignment::Right}>"Ready"</TableCell>
-//!                 </TableRow>
-//!             </TableBody>
-//!         </Table>
-//!         <CodeBlock language="rust" line_numbers=true>
-//!             "fn main() {}"
-//!         </CodeBlock>
-//!     </Div>
-//! };
-//! # let _ = document;
+//! #[component]
+//! fn Document() -> impl IntoView {
+//!     stylesheet! {
+//!         H1 { fg: Color::LightCyan; }
+//!         OrderedList { fg: Color::LightGreen; }
+//!         TableHead { fg: Color::LightCyan; }
+//!         CodeBlock { fg: Color::LightBlue; }
+//!     }
+//!     view! {
+//!         <Div>
+//!             <H1>"Guide"</H1>
+//!             <OrderedList start=3>
+//!                 <ListItem>
+//!                     <Paragraph>"Parent item"</Paragraph>
+//!                     <UnorderedList>
+//!                         <ListItem><Paragraph>"Nested item"</Paragraph></ListItem>
+//!                     </UnorderedList>
+//!                 </ListItem>
+//!             </OrderedList>
+//!             <Table>
+//!                 <TableHead>
+//!                     <TableRow>
+//!                         <TableCell>"Component"</TableCell>
+//!                         <TableCell alignment={CellAlignment::Center}>"Status"</TableCell>
+//!                     </TableRow>
+//!                 </TableHead>
+//!                 <TableBody>
+//!                     <TableRow>
+//!                         <TableCell>"CodeBlock"</TableCell>
+//!                         <TableCell alignment={CellAlignment::Right}>"Ready"</TableCell>
+//!                     </TableRow>
+//!                 </TableBody>
+//!             </Table>
+//!             <CodeBlock language="rust" line_numbers=true>
+//!                 "fn main() {}"
+//!             </CodeBlock>
+//!         </Div>
+//!     }
+//! }
 //! ```
 //!
 //! [`markdown()`] and [`markdown_with_options`] convert in-memory CommonMark.
 //! [`markdown_file`] and [`markdown_file_with_options`] synchronously load
 //! UTF-8 paths before returning a view. The path-backed `Markdown` tag loads
-//! asynchronously through a volume-rooted [`file_system::FileSystem`]:
+//! asynchronously through a volume-rooted [`file_system::FileSystem`].
+//! Use the `source` prop to render in-memory text and track reactive changes.
 //!
 //! ```no_run
 //! use leptatui::prelude::*;
 //!
 //! let source = "# Guide\n\n```rust\nfn main() {}\n```";
-//! let default_document = markdown(source);
-//! let configured_document = markdown_with_options(
-//!     source,
-//!     MarkdownOptions::default().line_numbers(true),
-//! );
-//! let file_document = markdown_file("README.md");
+//! let default_document = view! { <Div>{markdown(source)}</Div> };
+//! let configured_document = view! {
+//!     <Markdown source=source line_numbers=true />
+//! };
+//! let file_document = view! { <Div>{markdown_file("README.md")}</Div> };
 //! let tagged_document = view! {
 //!     <Markdown src="README.md" editable=true line_numbers=true />
 //! };
@@ -280,7 +258,9 @@ pub mod editor;
 pub mod file_selector;
 pub mod file_system;
 pub mod prelude;
+pub mod prop;
 pub mod resource;
+pub use prop::Prop;
 pub mod route;
 pub mod style;
 pub mod view;
@@ -337,9 +317,9 @@ pub type ViewResult<T> = std::result::Result<T, ViewError>;
 
 /// Returns a custom error from a fallible component.
 ///
-/// The one-part form creates a new [`ViewError`] from a formatted message. The
-/// source-preserving form converts its first expression into a [`ViewError`]
-/// and attaches the formatted message as context.
+/// Pass a format string directly to create a message-only [`ViewError`], or
+/// use `_ => { ... }` to compute the message in a block. To retain an
+/// original error as the source, use [`ViewError::context`].
 ///
 /// ```
 /// use leptatui::prelude::*;
@@ -348,21 +328,47 @@ pub type ViewResult<T> = std::result::Result<T, ViewError>;
 /// #[component]
 /// fn Example() -> ViewResult<impl IntoView> {
 ///     if let Err(error) = load() {
-///         view_error!(error => "failed to load the example");
+///         view_error!("failed to load the example: {error}");
 ///     }
 ///
 ///     view! { <Text>"Loaded"</Text> }
 /// }
 /// # let _ = Example::new();
 /// ```
+///
+/// ```
+/// use leptatui::{ViewResult, view_error};
+///
+/// fn fixed_message() -> ViewResult<()> {
+///     view_error!("Could not load note.md")
+/// }
+///
+/// fn computed_message(path: &str) -> ViewResult<()> {
+///     view_error!(_ => {
+///         let path = path.trim();
+///         format!("Could not load {path}")
+///     })
+/// }
+///
+/// fn formatted_message(error: std::io::Error) -> ViewResult<()> {
+///     view_error!("Could not load {error}")
+/// }
+///
+/// for result in [
+///     fixed_message(),
+///     computed_message(" note.md "),
+///     formatted_message(std::io::Error::other("note.md")),
+/// ] {
+///     let error = result.unwrap_err();
+///     assert_eq!(error.to_string(), "Could not load note.md");
+///     assert_eq!(error.chain().count(), 1);
+/// }
+/// ```
 #[macro_export]
 macro_rules! view_error {
-    ($source:expr => $($message:tt)+) => {{
-        let __leptatui_error: $crate::ViewError =
-            ::core::convert::Into::into($source);
-        return ::core::result::Result::Err(
-            __leptatui_error.context(::std::format!($($message)+)),
-        );
+    (_ => $message:block $(,)?) => {{
+        let message: ::std::string::String = ::core::convert::Into::into($message);
+        return ::core::result::Result::Err($crate::ViewError::msg(message));
     }};
     ($($message:tt)+) => {{
         return ::core::result::Result::Err(
@@ -375,10 +381,7 @@ macro_rules! view_error {
 /// Hidden implementation details used by generated macro code.
 pub mod __private {
     use crate::{AnyView, IntoView, View};
-    use leptos::{
-        prelude::{ArcMemo, ArcReadSignal, ArcRwSignal, Get, Memo, ReadSignal, RwSignal, Signal},
-        reactive::owner::Storage,
-    };
+    use leptos::prelude::Get;
 
     pub use crate::component::{
         __register_stylesheet, __with_key_handler_registry, __with_stylesheet_registry,
@@ -392,9 +395,216 @@ pub mod __private {
         __optional_param, __outlet, __push_query_param, __required_param, __route_definition,
         __routes,
     };
+    pub use crate::view::boundary::dynamic::__bind;
     pub use crate::view::core::events::__handle_builtin_event_with_layout;
     pub use crate::view::error::__view_error;
     pub use crossterm::event::{Event, KeyEvent, MouseEvent};
+
+    /// Converts a scalar, signal, prop, or callback within an existing tracking scope.
+    pub trait ReadContent<T, Marker> {
+        /// Returns the converted current content.
+        ///
+        /// # Returns
+        ///
+        /// A current `T` value.
+        fn read_content(self) -> T;
+    }
+
+    impl<S: Into<T>, T> ReadContent<T, StaticContent> for S {
+        fn read_content(self) -> T {
+            self.into()
+        }
+    }
+    impl<S: Get, T> ReadContent<T, ReactiveContent> for S
+    where
+        S::Value: Into<T>,
+    {
+        fn read_content(self) -> T {
+            self.get().into()
+        }
+    }
+    impl<F, S, T> ReadContent<T, ReactiveContentClosure> for F
+    where
+        F: Fn() -> S,
+        S: Into<T>,
+    {
+        fn read_content(self) -> T {
+            self().into()
+        }
+    }
+    /// Marker distinguishing component prop handles from signal sources.
+    pub struct PropContent;
+    impl<S: Into<T> + 'static, T> ReadContent<T, PropContent> for crate::Prop<S> {
+        fn read_content(self) -> T {
+            self.get().into()
+        }
+    }
+
+    /// Reads rich text while retaining the parent subscriber's tracking.
+    ///
+    /// # Arguments
+    ///
+    /// * `value` — Scalar content, readable source, or content callback.
+    ///
+    /// # Returns
+    ///
+    /// A current [`crate::RichText`] value.
+    pub fn __read_rich_text<T, M>(value: T) -> crate::RichText
+    where
+        T: ReadContent<crate::RichText, M>,
+    {
+        value.read_content()
+    }
+
+    /// Reads plain text while retaining the parent subscriber's tracking.
+    ///
+    /// # Arguments
+    ///
+    /// * `value` — Scalar content, readable source, or content callback.
+    ///
+    /// # Returns
+    ///
+    /// A current [`String`] value.
+    pub fn __read_string<T, M>(value: T) -> String
+    where
+        T: ReadContent<String, M>,
+    {
+        value.read_content()
+    }
+
+    /// Evaluates an expression with its destination type available for coercions.
+    ///
+    /// # Arguments
+    ///
+    /// * `source` — Generated expression forwarding its result to the receiver.
+    ///
+    /// # Returns
+    ///
+    /// A `T` produced by the expression.
+    pub fn __read_expression<T>(source: impl FnOnce(&mut dyn FnMut(T))) -> T {
+        let mut value = None;
+        source(&mut |next| value = Some(next));
+        value.expect("view expression did not produce a value")
+    }
+
+    /// Repeatable structural children exposed inside generated components.
+    ///
+    /// Clones share the original child nodes. Calling the handle returns those
+    /// nodes, while converting it into a view defers the call until consumption.
+    #[derive(Clone)]
+    pub struct RetainedChildren {
+        /// Shared callback returning handles to the original child nodes.
+        callback: std::rc::Rc<dyn Fn() -> Vec<AnyView>>,
+    }
+
+    impl std::ops::Deref for RetainedChildren {
+        type Target = dyn Fn() -> Vec<AnyView>;
+
+        /// Returns the repeatable callback for callable children syntax.
+        ///
+        /// # Returns
+        ///
+        /// A shared reference to the retained children callback.
+        fn deref(&self) -> &Self::Target {
+            self.callback.as_ref()
+        }
+    }
+
+    impl IntoView for RetainedChildren {
+        /// Defers child consumption behind a layout-transparent boundary.
+        ///
+        /// # Returns
+        ///
+        /// An [`AnyView`] sharing the original child nodes.
+        fn into_view(self) -> AnyView {
+            crate::dynamic(move || __fragment(self())).into_view()
+        }
+    }
+
+    /// Makes structural children repeatable without rerunning their factory.
+    ///
+    /// # Arguments
+    ///
+    /// * `children` — Factory invoked lazily in the consuming context.
+    ///
+    /// # Returns
+    ///
+    /// A [`RetainedChildren`] handle sharing the original child nodes.
+    pub fn __retain_children(children: crate::Children) -> RetainedChildren {
+        let factory = std::cell::RefCell::new(Some(children));
+        let current = std::cell::RefCell::new(None::<Vec<crate::DynamicView>>);
+        let callback = std::rc::Rc::new(move || {
+            if current.borrow().is_none() {
+                let children = factory
+                    .borrow_mut()
+                    .take()
+                    .expect("children initialized twice")();
+                *current.borrow_mut() = Some(
+                    children
+                        .into_iter()
+                        .map(crate::view::boundary::dynamic::retained)
+                        .collect(),
+                );
+            }
+            current
+                .borrow()
+                .as_ref()
+                .unwrap()
+                .iter()
+                .cloned()
+                .map(IntoView::into_view)
+                .collect()
+        });
+        RetainedChildren { callback }
+    }
+
+    /// Layout-transparent output of one tracked child expression.
+    pub struct Fragment {
+        /// Current children in source order.
+        children: Vec<AnyView>,
+    }
+
+    impl View for Fragment {
+        fn render(&self, ctx: &mut crate::RenderCtx<'_, '_>) -> crate::Result<()> {
+            crate::view::containers::layout::render::render_fragment(&self.children, ctx)
+        }
+        fn as_any(&self) -> &dyn std::any::Any {
+            self
+        }
+        fn as_any_mut(&mut self) -> &mut dyn std::any::Any {
+            self
+        }
+        fn children(&self) -> &[AnyView] {
+            &self.children
+        }
+        fn children_mut(&mut self) -> &mut [AnyView] {
+            &mut self.children
+        }
+        fn __focused_control_span(&self, ctx: &mut crate::RenderCtx<'_, '_>) -> Option<(u32, u32)> {
+            crate::view::containers::layout::render::focused_fragment_span(&self.children, ctx)
+        }
+        fn __is_layout_transparent(&self) -> bool {
+            true
+        }
+    }
+
+    /// Converts scalar or collection expression output to a transparent fragment.
+    ///
+    /// # Arguments
+    ///
+    /// * `value` — Current child expression output.
+    ///
+    /// # Returns
+    ///
+    /// A [`Fragment`] containing the converted children.
+    pub fn __fragment<T>(value: T) -> Fragment
+    where
+        T: IntoViewChildren,
+    {
+        Fragment {
+            children: __into_view_children(value),
+        }
+    }
 
     /// Marker for ordinary one-time text content.
     #[doc(hidden)]
@@ -407,248 +617,6 @@ pub mod __private {
     /// Marker for a reactive content-producing closure.
     #[doc(hidden)]
     pub struct ReactiveContentClosure;
-
-    /// Converts static or reactive string-like content into a built view.
-    #[doc(hidden)]
-    pub trait IntoStringView<Marker, Builder, Built> {
-        /// Concrete static or dynamic view produced by the conversion.
-        type Output;
-
-        /// Builds a view from this string-like content.
-        ///
-        /// # Arguments
-        ///
-        /// * `builder` — Callback converting owned content into a concrete view.
-        ///
-        /// # Returns
-        ///
-        /// A static view or tracked [`crate::DynamicView`].
-        fn into_string_view(self, builder: Builder) -> Self::Output;
-    }
-
-    impl<T, Builder, Built> IntoStringView<StaticContent, Builder, Built> for T
-    where
-        T: Into<String>,
-        Builder: Fn(String) -> Built,
-    {
-        type Output = Built;
-
-        fn into_string_view(self, builder: Builder) -> Self::Output {
-            builder(self.into())
-        }
-    }
-
-    impl<F, T, Builder, Built> IntoStringView<ReactiveContentClosure, Builder, Built> for F
-    where
-        F: Fn() -> T + 'static,
-        T: Into<String> + 'static,
-        Builder: Fn(String) -> Built + 'static,
-        Built: IntoView + 'static,
-    {
-        type Output = crate::DynamicView;
-
-        fn into_string_view(self, builder: Builder) -> Self::Output {
-            crate::dynamic(move || builder(self().into()))
-        }
-    }
-
-    /// Converts static or reactive rich-text content into a built view.
-    #[doc(hidden)]
-    pub trait IntoRichTextView<Marker, Builder, Built> {
-        /// Concrete static or dynamic view produced by the conversion.
-        type Output;
-
-        /// Builds a view from this rich-text content.
-        ///
-        /// # Arguments
-        ///
-        /// * `builder` — Callback converting owned content into a concrete view.
-        ///
-        /// # Returns
-        ///
-        /// A static view or tracked [`crate::DynamicView`].
-        fn into_rich_text_view(self, builder: Builder) -> Self::Output;
-    }
-
-    impl<T, Builder, Built> IntoRichTextView<StaticContent, Builder, Built> for T
-    where
-        T: Into<crate::RichText>,
-        Builder: Fn(crate::RichText) -> Built,
-    {
-        type Output = Built;
-
-        fn into_rich_text_view(self, builder: Builder) -> Self::Output {
-            builder(self.into())
-        }
-    }
-
-    impl<F, T, Builder, Built> IntoRichTextView<ReactiveContentClosure, Builder, Built> for F
-    where
-        F: Fn() -> T + 'static,
-        T: Into<crate::RichText> + 'static,
-        Builder: Fn(crate::RichText) -> Built + 'static,
-        Built: IntoView + 'static,
-    {
-        type Output = crate::DynamicView;
-
-        fn into_rich_text_view(self, builder: Builder) -> Self::Output {
-            crate::dynamic(move || builder(self().into()))
-        }
-    }
-
-    macro_rules! impl_arena_content_views {
-        ($signal:ident) => {
-            impl<T, S, Builder, Built> IntoStringView<ReactiveContent, Builder, Built>
-                for $signal<T, S>
-            where
-                $signal<T, S>: Get<Value = T> + 'static,
-                T: Into<String> + 'static,
-                Builder: Fn(String) -> Built + 'static,
-                Built: IntoView + 'static,
-            {
-                type Output = crate::DynamicView;
-
-                fn into_string_view(self, builder: Builder) -> Self::Output {
-                    crate::dynamic(move || builder(self.get().into()))
-                }
-            }
-
-            impl<T, S, Builder, Built> IntoRichTextView<ReactiveContent, Builder, Built>
-                for $signal<T, S>
-            where
-                $signal<T, S>: Get<Value = T> + 'static,
-                T: Into<crate::RichText> + 'static,
-                Builder: Fn(crate::RichText) -> Built + 'static,
-                Built: IntoView + 'static,
-            {
-                type Output = crate::DynamicView;
-
-                fn into_rich_text_view(self, builder: Builder) -> Self::Output {
-                    crate::dynamic(move || builder(self.get().into()))
-                }
-            }
-        };
-    }
-
-    impl_arena_content_views!(RwSignal);
-    impl_arena_content_views!(ReadSignal);
-
-    macro_rules! impl_stored_content_views {
-        ($signal:ident) => {
-            impl<T, S, Builder, Built> IntoStringView<ReactiveContent, Builder, Built>
-                for $signal<T, S>
-            where
-                S: Storage<T> + 'static,
-                $signal<T, S>: Get<Value = T> + 'static,
-                T: Into<String> + 'static,
-                Builder: Fn(String) -> Built + 'static,
-                Built: IntoView + 'static,
-            {
-                type Output = crate::DynamicView;
-
-                fn into_string_view(self, builder: Builder) -> Self::Output {
-                    crate::dynamic(move || builder(self.get().into()))
-                }
-            }
-
-            impl<T, S, Builder, Built> IntoRichTextView<ReactiveContent, Builder, Built>
-                for $signal<T, S>
-            where
-                S: Storage<T> + 'static,
-                $signal<T, S>: Get<Value = T> + 'static,
-                T: Into<crate::RichText> + 'static,
-                Builder: Fn(crate::RichText) -> Built + 'static,
-                Built: IntoView + 'static,
-            {
-                type Output = crate::DynamicView;
-
-                fn into_rich_text_view(self, builder: Builder) -> Self::Output {
-                    crate::dynamic(move || builder(self.get().into()))
-                }
-            }
-        };
-    }
-
-    impl_stored_content_views!(Memo);
-    impl_stored_content_views!(Signal);
-    impl_stored_content_views!(ArcMemo);
-
-    macro_rules! impl_arc_content_views {
-        ($signal:ident) => {
-            impl<T, Builder, Built> IntoStringView<ReactiveContent, Builder, Built> for $signal<T>
-            where
-                $signal<T>: Get<Value = T> + 'static,
-                T: Into<String> + 'static,
-                Builder: Fn(String) -> Built + 'static,
-                Built: IntoView + 'static,
-            {
-                type Output = crate::DynamicView;
-
-                fn into_string_view(self, builder: Builder) -> Self::Output {
-                    crate::dynamic(move || builder(self.get().into()))
-                }
-            }
-
-            impl<T, Builder, Built> IntoRichTextView<ReactiveContent, Builder, Built> for $signal<T>
-            where
-                $signal<T>: Get<Value = T> + 'static,
-                T: Into<crate::RichText> + 'static,
-                Builder: Fn(crate::RichText) -> Built + 'static,
-                Built: IntoView + 'static,
-            {
-                type Output = crate::DynamicView;
-
-                fn into_rich_text_view(self, builder: Builder) -> Self::Output {
-                    crate::dynamic(move || builder(self.get().into()))
-                }
-            }
-        };
-    }
-
-    impl_arc_content_views!(ArcRwSignal);
-    impl_arc_content_views!(ArcReadSignal);
-
-    /// Builds a static or reactive string-content view for generated macro code.
-    ///
-    /// # Arguments
-    ///
-    /// * `value` — Static, closure, or signal content to convert.
-    /// * `builder` — Callback building the semantic text view.
-    ///
-    /// # Returns
-    ///
-    /// The static or dynamic output selected by [`IntoStringView`].
-    #[doc(hidden)]
-    pub fn __into_string_view<T, Marker, Builder, Built>(
-        value: T,
-        builder: Builder,
-    ) -> <T as IntoStringView<Marker, Builder, Built>>::Output
-    where
-        T: IntoStringView<Marker, Builder, Built>,
-    {
-        value.into_string_view(builder)
-    }
-
-    /// Builds a static or reactive rich-text view for generated macro code.
-    ///
-    /// # Arguments
-    ///
-    /// * `value` — Static, closure, or signal content to convert.
-    /// * `builder` — Callback building the semantic rich-text view.
-    ///
-    /// # Returns
-    ///
-    /// The static or dynamic output selected by [`IntoRichTextView`].
-    #[doc(hidden)]
-    pub fn __into_rich_text_view<T, Marker, Builder, Built>(
-        value: T,
-        builder: Builder,
-    ) -> <T as IntoRichTextView<Marker, Builder, Built>>::Output
-    where
-        T: IntoRichTextView<Marker, Builder, Built>,
-    {
-        value.into_rich_text_view(builder)
-    }
 
     /// Converts one generated child expression into zero or more retained views.
     #[doc(hidden)]
@@ -718,4 +686,23 @@ pub mod __private {
     {
         crate::view::reconcile_views(next, previous);
     }
+}
+
+/// Semantic vocabulary used by the view macro's editor probes.
+#[doc(hidden)]
+pub mod __ide {
+    leptatui_macros::__view_ide_catalog!();
+
+    /// Connects a component tag to its props without requiring a props import.
+    pub trait __Component {
+        /// Generated props available on this component.
+        type Props;
+    }
+}
+
+/// Delays parsing editor probes until the rust-analyzer configuration is active.
+#[doc(hidden)]
+#[macro_export]
+macro_rules! __view_ide_probe {
+    ($($tokens:tt)*) => { $($tokens)* };
 }

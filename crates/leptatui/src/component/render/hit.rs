@@ -66,13 +66,30 @@ impl HitMapper {
     /// An [`Option`] containing the clipped and translated terminal rectangle,
     /// or [`None`] when the result is empty, outside the clip, negative, or
     /// cannot be represented by [`Rect`].
-    pub(super) fn map(&self, mut area: Rect) -> Option<Rect> {
+    pub(super) fn map(&self, area: Rect) -> Option<Rect> {
+        self.map_with_local_clip(area).map(|(_, terminal)| terminal)
+    }
+
+    /// Returns the visible portions of a rectangle in both coordinate spaces.
+    ///
+    /// # Arguments
+    ///
+    /// * `area` — Rectangle in the current buffer's coordinates.
+    ///
+    /// # Returns
+    ///
+    /// An optional pair of matching rectangles in local and terminal coordinates.
+    pub(super) fn map_with_local_clip(&self, mut area: Rect) -> Option<(Rect, Rect)> {
+        let mut local = area;
         if area.width == 0 || area.height == 0 {
             return None;
         }
 
         for step in &self.steps {
-            area = rect_intersection(area, step.clip)?;
+            let clipped = rect_intersection(area, step.clip)?;
+            local.x += clipped.x - area.x;
+            local.y += clipped.y - area.y;
+            area = clipped;
             let x = i32::from(area.x) + step.x_offset;
             let y = i32::from(area.y) + step.y_offset;
             if x < 0 || y < 0 {
@@ -82,7 +99,9 @@ impl HitMapper {
             area.y = u16::try_from(y).ok()?;
         }
 
-        Some(area)
+        local.width = area.width;
+        local.height = area.height;
+        Some((local, area))
     }
 }
 

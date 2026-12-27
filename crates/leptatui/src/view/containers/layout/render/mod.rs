@@ -36,6 +36,62 @@ use crate::{
     },
 };
 
+/// Paints transparent fragment children at their individual retained positions.
+///
+/// A parent assigns the fragment the union of its children's boxes. Translate
+/// each child from that union into the assigned area instead of painting every
+/// child at the union's origin.
+///
+/// # Arguments
+///
+/// * `children` — Retained fragment children in source order.
+/// * `ctx` — Render target carrying the fragment's assigned geometry.
+///
+/// # Returns
+///
+/// An empty [`Result`] after all children paint.
+///
+/// # Errors
+///
+/// Returns [`crate::Error::Io`] if child rendering fails.
+pub(crate) fn render_fragment(children: &[AnyView], ctx: &mut RenderCtx<'_, '_>) -> Result<()> {
+    for (child, geometry) in children
+        .iter()
+        .zip(fragment_child_geometries(children, ctx))
+    {
+        ctx.render_structural_child(geometry, child)?;
+    }
+    Ok(())
+}
+
+fn fragment_child_geometries(
+    children: &[AnyView],
+    ctx: &mut RenderCtx<'_, '_>,
+) -> Vec<crate::LayoutGeometry> {
+    let assigned = ctx.layout_geometry();
+    let boxes = children.iter().map(|child| {
+        geometry::child_geometry(child, ctx.area(), assigned.clip, (0, 0), ctx).border_box
+    });
+    let Some(bounds) = boxes.reduce(|first, second| first.union(second)) else {
+        return Vec::new();
+    };
+    let offset = (
+        i32::from(assigned.border_box.x) - i32::from(bounds.x),
+        i32::from(assigned.border_box.y) - i32::from(bounds.y),
+    );
+    children
+        .iter()
+        .map(|child| geometry::child_geometry(child, ctx.area(), assigned.clip, offset, ctx))
+        .collect()
+}
+
+pub(crate) fn focused_fragment_span(
+    children: &[AnyView],
+    ctx: &mut RenderCtx<'_, '_>,
+) -> Option<(u32, u32)> {
+    focus::focused_fragment_bounds(children, ctx).map(|bounds| (bounds.top, bounds.bottom))
+}
+
 /// Renders a generic container and its children from retained layout geometry.
 ///
 /// # Arguments

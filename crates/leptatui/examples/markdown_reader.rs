@@ -16,7 +16,7 @@ use leptatui::prelude::*;
 ///
 /// * `document` — Semantic Markdown view loaded before terminal startup.
 #[component]
-fn MarkdownReader(document: AnyView) -> impl IntoView {
+fn MarkdownReader(#[prop(static)] document: AnyView) -> impl IntoView {
     use_key_event(KeyEventKind::Press, |key| {
         if key.code == KeyCode::Char('q') {
             return KeyControl::Exit;
@@ -26,30 +26,30 @@ fn MarkdownReader(document: AnyView) -> impl IntoView {
     });
 
     stylesheet! {
-        .reader-shell => {
-            fg: Color::White,
-            border_type: BorderType::Rounded,
-            padding: TuiSpacing::uniform(1)
+        .reader-shell {
+            fg: Color::White;
+            border_type: BorderType::Rounded;
+            padding: TuiSpacing::uniform(1);
 
             @media (max-width: 60) {
-                border_type: BorderType::Plain,
-                padding: TuiSpacing::ZERO
+                border_type: BorderType::Plain;
+                padding: TuiSpacing::ZERO;
             }
         }
 
-        H1 => { fg: Color::LightCyan }
-        H2 => { fg: Color::LightBlue }
-        H3 => { fg: Color::LightGreen }
-        H4 => { fg: Color::LightYellow }
-        H5 => { fg: Color::LightMagenta }
-        H6 => { fg: Color::Gray }
-        Paragraph => { fg: Color::White }
-        OrderedList => { fg: Color::LightCyan }
-        UnorderedList => { fg: Color::LightGreen }
-        Table => { fg: Color::White }
-        TableHead => { fg: Color::LightCyan }
-        CodeBlock => { fg: Color::LightBlue }
-        Link:focus => { fg: Color::Black, bg: Color::LightCyan }
+        H1 { fg: Color::LightCyan; }
+        H2 { fg: Color::LightBlue; }
+        H3 { fg: Color::LightGreen; }
+        H4 { fg: Color::LightYellow; }
+        H5 { fg: Color::LightMagenta; }
+        H6 { fg: Color::Gray; }
+        Paragraph { fg: Color::White; }
+        OrderedList { fg: Color::LightCyan; }
+        UnorderedList { fg: Color::LightGreen; }
+        Table { fg: Color::White; }
+        TableHead { fg: Color::LightCyan; }
+        CodeBlock { fg: Color::LightBlue; }
+        Link:focus { fg: Color::Black; bg: Color::LightCyan; }
 
     }
 
@@ -103,7 +103,7 @@ fn markdown_path(args: impl IntoIterator<Item = OsString>) -> io::Result<PathBuf
 async fn main() -> std::result::Result<(), Box<dyn Error>> {
     let path = markdown_path(env::args_os())?;
     let document = view! { <Markdown src=path line_numbers=true /> };
-    let view = view! { <MarkdownReader document=document /> };
+    let view = view! { <MarkdownReader document={document.into_view()} /> };
 
     App::new(view).run().await?;
     Ok(())

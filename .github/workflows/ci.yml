@@ -35,3 +35,16 @@ jobs:
 
       - name: Check examples
         run: cargo check --workspace --examples
+
+  editor-support:
+    name: Editor protocol checks
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Install tested Rust and rust-analyzer
+        run: rustup toolchain install 1.92.0 --profile minimal --component rust-analyzer --component rustfmt
+      - name: Use tested toolchain
+        run: rustup default 1.92.0
+      - name: Check editor semantics and formatting
+        run: cargo test --locked -p leptatui-lsp --features editor-tests --test editor

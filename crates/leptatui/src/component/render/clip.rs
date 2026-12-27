@@ -5,10 +5,7 @@ use ratatui::{
     layout::{Position, Rect},
 };
 
-use crate::{
-    StyleMetadata, app::Result, style::TuiStyle, terminal_image::TerminalImageSupport,
-    view::AnyView,
-};
+use crate::{StyleMetadata, app::Result, style::TuiStyle, view::AnyView};
 
 use super::{RenderCtx, StickyScrollport, target::RenderTarget};
 
@@ -98,7 +95,7 @@ impl RenderCtx<'_, '_> {
                 stylesheets: self.stylesheets.clone(),
                 inherited_style,
                 selector_ancestors,
-                terminal_images: TerminalImageSupport::default(),
+                terminal_images: self.terminal_images.clone(),
                 hit_mapper: self.hit_mapper.with_clipped_child(
                     Rect {
                         x: source.x,

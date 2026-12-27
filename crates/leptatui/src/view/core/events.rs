@@ -409,6 +409,23 @@ where
     Ok(outcome)
 }
 
+thread_local! {
+    static TAB_FOCUS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+pub(crate) fn tab_focus_in_progress() -> bool {
+    TAB_FOCUS.get()
+}
+
+/// Restores the previous focus origin even if a custom view panics.
+struct RestoreTabFocus(bool);
+
+impl Drop for RestoreTabFocus {
+    fn drop(&mut self) {
+        TAB_FOCUS.set(self.0);
+    }
+}
+
 /// Moves focus by one position in the requested direction.
 fn move_focus<V>(view: &mut V, direction: FocusDirection, count: usize)
 where
@@ -424,6 +441,7 @@ where
         (None, FocusDirection::Backward) => count - 1,
     };
     let mut index = 0;
+    let _restore = RestoreTabFocus(TAB_FOCUS.replace(true));
     view.__set_focus_by_index_inner(target, &mut index);
 }
 

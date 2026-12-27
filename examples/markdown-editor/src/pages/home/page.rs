@@ -6,10 +6,7 @@ use leptatui::prelude::*;
 
 use crate::{pages::viewer_location, services::RecentFilesStore};
 
-use super::{
-    components::{RecentFilesList, RecentFilesListProps},
-    style::use_home_page_styles,
-};
+use super::{components::RecentFilesList, style::use_home_page_styles};
 
 /// Renders the landing page and its recent-file actions.
 ///
@@ -60,9 +57,6 @@ pub(crate) fn HomePage() -> ViewResult<impl IntoView> {
     });
 
     let directory_label = format!("Current directory: {}", current_directory.display());
-    let open_error_view = dynamic(move || {
-        view! { <OpenFileError error=open_error.get() /> }
-    });
 
     use_home_page_styles();
 
@@ -87,7 +81,7 @@ pub(crate) fn HomePage() -> ViewResult<impl IntoView> {
                 />
             </Block>
             <Text class="home-page__help">"o open file | Tab/Enter actions | q quit"</Text>
-            {open_error_view}
+            {move || view! { <OpenFileError error=open_error.get() /> }}
         </Div>
     }
 }
@@ -106,12 +100,12 @@ pub(crate) fn HomePage() -> ViewResult<impl IntoView> {
 ///
 /// Returns [`ViewError`] when `error` contains a file-opening diagnostic.
 #[component]
-fn OpenFileError(error: Option<String>) -> ViewResult<impl IntoView> {
+fn OpenFileError(#[prop(static)] error: Option<String>) -> ViewResult<impl IntoView> {
     if let Some(error) = error {
         Err(ViewError::msg(error))?;
     }
 
-    text("")
+    view! { <Text>""</Text> }
 }
 
 /// Records a Home-selected path before producing its Viewer location.

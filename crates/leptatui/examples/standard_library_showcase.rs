@@ -82,120 +82,120 @@ fn StandardLibraryShowcase() -> impl IntoView {
     });
 
     stylesheet! {
-        .showcase-shell => {
-            fg: Color::White,
-            border_type: BorderType::Rounded,
-            padding: TuiSpacing::uniform(1)
+        .showcase-shell {
+            fg: Color::White;
+            border_type: BorderType::Rounded;
+            padding: TuiSpacing::uniform(1);
 
             @media (max-width: 60) {
-                padding: TuiSpacing::ZERO
+                padding: TuiSpacing::ZERO;
             }
         }
 
-        .title => {
-            fg: Color::LightCyan,
-            modifier: Modifier::BOLD
+        .title {
+            fg: Color::LightCyan;
+            modifier: Modifier::BOLD;
         }
 
-        .status => { fg: Color::LightGreen }
-        .label => { fg: Color::Gray }
-        .caption => { fg: Color::DarkGray }
-        .help => { fg: Color::DarkGray }
-        .meter => { fg: Color::LightGreen, bg: Color::DarkGray }
-        .image-small => {
-            image_size: TuiSize::new(24, 8)
+        .status { fg: Color::LightGreen; }
+        .label { fg: Color::Gray; }
+        .caption { fg: Color::DarkGray; }
+        .help { fg: Color::DarkGray; }
+        .meter { fg: Color::LightGreen; bg: Color::DarkGray; }
+        .image-small {
+            image_size: TuiSize::new(24, 8);
 
             @media (max-width: 60) {
-                image_size: TuiSize::new(20, 6)
+                image_size: TuiSize::new(20, 6);
             }
         }
-        .image-medium => {
-            image_size: TuiSize::new(36, 12)
+        .image-medium {
+            image_size: TuiSize::new(36, 12);
 
             @media (max-width: 60) {
-                image_size: TuiSize::new(28, 8)
+                image_size: TuiSize::new(28, 8);
             }
         }
-        .image-large => {
-            image_size: TuiSize::new(48, 16)
+        .image-large {
+            image_size: TuiSize::new(48, 16);
 
             @media (max-width: 60) {
-                image_size: TuiSize::new(36, 10)
-            }
-        }
-
-        Input => {
-            borders: Borders::ALL,
-            border_type: BorderType::Rounded,
-            padding: TuiSpacing::horizontal(1)
-
-            @media (max-width: 60) {
-                padding: TuiSpacing::ZERO
+                image_size: TuiSize::new(36, 10);
             }
         }
 
-        TextArea => {
-            borders: Borders::ALL,
-            border_type: BorderType::Rounded,
-            padding: TuiSpacing::horizontal(1)
+        Input {
+            borders: Borders::ALL;
+            border_type: BorderType::Rounded;
+            padding: TuiSpacing::horizontal(1);
 
             @media (max-width: 60) {
-                padding: TuiSpacing::ZERO
+                padding: TuiSpacing::ZERO;
             }
         }
 
-        Image => {
-            borders: Borders::ALL,
-            border_type: BorderType::Rounded,
-            padding: TuiSpacing::horizontal(1)
+        TextArea {
+            borders: Borders::ALL;
+            border_type: BorderType::Rounded;
+            padding: TuiSpacing::horizontal(1);
 
             @media (max-width: 60) {
-                padding: TuiSpacing::ZERO
+                padding: TuiSpacing::ZERO;
             }
         }
 
-        Button => {
-            borders: Borders::ALL,
-            border_type: BorderType::Rounded,
-            padding: TuiSpacing::horizontal(1)
+        Image {
+            borders: Borders::ALL;
+            border_type: BorderType::Rounded;
+            padding: TuiSpacing::horizontal(1);
 
             @media (max-width: 60) {
-                padding: TuiSpacing::ZERO
+                padding: TuiSpacing::ZERO;
             }
         }
 
-        Input:focus => {
-            fg: Color::Black,
-            bg: Color::Yellow,
-            modifier: Modifier::BOLD,
-            border_type: BorderType::Thick
-        }
-
-        TextArea:focus => {
-            fg: Color::Black,
-            bg: Color::Yellow,
-            modifier: Modifier::BOLD,
-            border_type: BorderType::Thick
-        }
-
-        Button:focus => {
-            fg: Color::Black,
-            bg: Color::Yellow,
-            modifier: Modifier::BOLD,
-            border_type: BorderType::Thick
-        }
-
-        Link:focus => {
-            fg: Color::Black,
-            bg: Color::Yellow,
-            modifier: Modifier::BOLD | Modifier::UNDERLINED
-        }
-
-        .actions => {
-            display: Display::Flex
+        Button {
+            borders: Borders::ALL;
+            border_type: BorderType::Rounded;
+            padding: TuiSpacing::horizontal(1);
 
             @media (max-width: 60) {
-                flex_direction: FlexDirection::Column
+                padding: TuiSpacing::ZERO;
+            }
+        }
+
+        Input:focus {
+            fg: Color::Black;
+            bg: Color::Yellow;
+            modifier: Modifier::BOLD;
+            border_type: BorderType::Thick;
+        }
+
+        TextArea:focus {
+            fg: Color::Black;
+            bg: Color::Yellow;
+            modifier: Modifier::BOLD;
+            border_type: BorderType::Thick;
+        }
+
+        Button:focus {
+            fg: Color::Black;
+            bg: Color::Yellow;
+            modifier: Modifier::BOLD;
+            border_type: BorderType::Thick;
+        }
+
+        Link:focus {
+            fg: Color::Black;
+            bg: Color::Yellow;
+            modifier: Modifier::BOLD | Modifier::UNDERLINED;
+        }
+
+        .actions {
+            display: Display::Flex;
+
+            @media (max-width: 60) {
+                flex_direction: FlexDirection::Column;
             }
         }
     }
@@ -204,73 +204,54 @@ fn StandardLibraryShowcase() -> impl IntoView {
         <Block class="showcase-shell">
             <Div>
                 <Text class="title">"Standard library showcase"</Text>
-                {move || {
-                    let current_name = name.get();
-                    let current_notes = notes.get();
-                    let current_progress = progress.get();
-                    text(
-                            status
-                                .get()
-                                .label(&current_name, &current_notes, current_progress),
-                        )
-                        .with_classes("status")
-                }}
-                {move || {
-                    let name_value = name.get();
-                    let notes_value = notes.get();
-
-                    view! {
-                        <Form
-                            on_submit=move || {
-                                status.set(ShowcaseStatus::Submitted);
-                                AppControl::Continue
-                            }
-                            on_cancel=move || {
-                                status.set(ShowcaseStatus::Canceled);
-                                AppControl::Continue
-                            }
-                        >
-                            <Text class="label">"Name"</Text>
-                            <Input
-                                value=name_value
-                                placeholder="Name"
-                                on_input=move |next| {
-                                    name.set(next);
-                                    status.set(ShowcaseStatus::Editing);
-                                    AppControl::Continue
-                                }
-                            />
-                            <Text class="label">"Notes"</Text>
-                            <TextArea
-                                value=notes_value
-                                placeholder="Notes"
-                                on_input=move |next| {
-                                    notes.set(next);
-                                    status.set(ShowcaseStatus::Editing);
-                                    AppControl::Continue
-                                }
-                            />
-                            <Div class="actions">
-                                <Button on_press=move || {
-                                    status.set(ShowcaseStatus::Submitted);
-                                    AppControl::Continue
-                                }>"Submit"</Button>
-                                <Button on_press=move || {
-                                    progress
-                                        .update(|value| {
-                                            *value = clamp_progress(*value + 0.1);
-                                        });
-                                    AppControl::Continue
-                                }>"Advance"</Button>
-                                <Button on_press=move || {
-                                    progress.set(0.0);
-                                    status.set(ShowcaseStatus::Editing);
-                                    AppControl::Continue
-                                }>"Reset"</Button>
-                            </Div>
-                        </Form>
+                <Text class="status">{status.get().label(&name.get(), &notes.get(), progress.get())}</Text>
+                <Form
+                    on_submit=move || {
+                        status.set(ShowcaseStatus::Submitted);
+                        AppControl::Continue
                     }
-                }}
+                    on_cancel=move || {
+                        status.set(ShowcaseStatus::Canceled);
+                        AppControl::Continue
+                    }
+                >
+                    <Text class="label">"Name"</Text>
+                    <Input
+                        value=name
+                        placeholder="Name"
+                        on_input=move || {
+                            status.set(ShowcaseStatus::Editing);
+                            AppControl::Continue
+                        }
+                    />
+                    <Text class="label">"Notes"</Text>
+                    <TextArea
+                        value=notes
+                        placeholder="Notes"
+                        on_input=move || {
+                            status.set(ShowcaseStatus::Editing);
+                            AppControl::Continue
+                        }
+                    />
+                    <Div class="actions">
+                        <Button on_press=move || {
+                            status.set(ShowcaseStatus::Submitted);
+                            AppControl::Continue
+                        }>"Submit"</Button>
+                        <Button on_press=move || {
+                            progress
+                                .update(|value| {
+                                    *value = clamp_progress(*value + 0.1);
+                                });
+                            AppControl::Continue
+                        }>"Advance"</Button>
+                        <Button on_press=move || {
+                            progress.set(0.0);
+                            status.set(ShowcaseStatus::Editing);
+                            AppControl::Continue
+                        }>"Reset"</Button>
+                    </Div>
+                </Form>
                 <Text class="label">"Standalone link"</Text>
                 <Link href="https://github.com/joegoggin/leptatui">
                     "Open Leptatui on GitHub"
@@ -296,14 +277,13 @@ fn StandardLibraryShowcase() -> impl IntoView {
                 <Text class="caption">
                     "Image sizes come from stylesheet classes; supported terminals render graphics and other targets show fallback text."
                 </Text>
-                {move || {
-                    let current_progress = progress.get();
-                    progress_bar(current_progress)
-                        .label(format!("{:.0}% complete", current_progress * 100.0))
-                        .with_classes("meter")
-                }}
+                <ProgressBar
+                    value=progress.get()
+                    label={format!("{:.0}% complete", progress.get() * 100.0)}
+                    class="meter"
+                />
                 <Text class="help">
-                    "Tab/Shift+Tab or pointer movement focuses controls. Enter/Space or left click activates links and buttons; the mouse wheel scrolls. i/a/I/A insert, Esc normal/cancel, jk leaves insert, v/V select, x/d/y/p/u/Ctrl+R edit, Ctrl+Enter submits notes. q quits."
+                    "Tab/Shift+Tab or pointer movement focuses controls. Enter/Space or left click activates links and buttons; the mouse wheel scrolls. i/a/I/A insert, Esc normal/cancel, jk leaves insert, v/V select, x/d/y/p/u/Ctrl+R edit, Enter submits notes in normal mode; Ctrl+Enter submits in either mode. q quits."
                 </Text>
             </Div>
         </Block>

@@ -113,13 +113,14 @@ fn markdown_preserves_text_from_unsupported_parser_events() {
         | Options::ENABLE_STRIKETHROUGH
         | Options::ENABLE_MATH
         | Options::ENABLE_FOOTNOTES;
-    let mut parser = Parser::new_ext(source, options);
+    let mut parser = super::block::MarkdownEvents::new(source, options);
     let mut context = MarkdownParseContext::new(Path::new("."), None);
 
     assert_eq!(
         div(parse_blocks(
             &mut parser,
             None,
+            0,
             MarkdownOptions::default(),
             &mut context,
         )),

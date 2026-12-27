@@ -1,5 +1,5 @@
-error: unsupported view! attribute; expected class, id, style, src, line_numbers, or editable
- --> tests/fixtures/view_macro/fail/markdown_source_attr.rs:8:19
+error: Markdown source cannot be combined with src or editable
+ --> tests/fixtures/view_macro/fail/markdown_source_attr.rs:8:36
   |
-8 |         <Markdown source="guide.md" />
-  |                   ^^^^^^
+8 |         <Markdown source="# Guide" src="guide.md" />
+  |                                    ^^^

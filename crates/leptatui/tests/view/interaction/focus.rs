@@ -245,3 +245,126 @@ fn anchor_scroll_takes_priority_over_earlier_focused_control() -> leptatui::app:
 
     Ok(())
 }
+
+#[test]
+fn tab_reveals_buttons_in_a_reactive_fragment() -> leptatui::app::Result<()> {
+    Owner::new().with(|| {
+        let show_gap = RwSignal::new(true);
+        let mut root = div((dynamic(move || {
+            let mut children = vec![button("First").into_view()];
+            if show_gap.get() {
+                children.push(text("gap\ngap\ngap\n").into_view());
+            }
+            children.push(button("Last").into_view());
+            leptatui::__private::__fragment(children)
+        }),));
+        let mut terminal = Terminal::new(TestBackend::new(16, 4))?;
+
+        draw_view(&mut terminal, &root)?;
+        root.handle_event(key(KeyCode::Tab))?;
+        draw_view(&mut terminal, &root)?;
+        assert!(rendered_text(&terminal).contains("First"));
+        assert_eq!(scroll_offset(&root), 0);
+
+        root.handle_event(key(KeyCode::Tab))?;
+        draw_view(&mut terminal, &root)?;
+        assert!(rendered_text(&terminal).contains("Last"));
+
+        root.handle_event(key(KeyCode::BackTab))?;
+        draw_view(&mut terminal, &root)?;
+        assert!(rendered_text(&terminal).contains("First"));
+        assert_eq!(scroll_offset(&root), 0);
+        Ok(())
+    })
+}
+
+#[test]
+fn tab_reveals_a_button_through_nested_scrollports() -> leptatui::app::Result<()> {
+    let inner = div((text("gap\ngap\ngap\ngap\n"), button("Target"))).with_inline_style(
+        TuiStyle::new().size(LayoutSize::new(
+            Dimension::Auto,
+            Dimension::from(Length::cells(4.0)),
+        )),
+    );
+    let mut root = div((text("outer\nouter\n"), inner));
+    let mut terminal = Terminal::new(TestBackend::new(16, 4))?;
+
+    draw_view(&mut terminal, &root)?;
+    root.handle_event(key(KeyCode::Tab))?;
+    draw_view(&mut terminal, &root)?;
+    let painted = rendered_text(&terminal);
+    for part in ["Target", "┏", "┓", "┗", "┛"] {
+        assert!(painted.contains(part), "{part} missing from:\n{painted}");
+    }
+    assert!(scroll_offset(&root) > 0);
+    assert!(scroll_offset(root.children()[1].as_view()) > 0);
+    Ok(())
+}
+
+#[test]
+fn scrolling_away_from_tab_focus_survives_redraw() -> leptatui::app::Result<()> {
+    let mut root = div((button("First"), text("gap\n".repeat(10)), button("Last")));
+    let mut terminal = Terminal::new(TestBackend::new(16, 4))?;
+
+    root.handle_event(key(KeyCode::BackTab))?;
+    draw_view(&mut terminal, &root)?;
+    let revealed_offset = scroll_offset(&root);
+    assert!(rendered_text(&terminal).contains("Last"));
+
+    root.handle_event(mouse(MouseEventKind::ScrollUp, 0, 0))?;
+    draw_view(&mut terminal, &root)?;
+    assert_eq!(scroll_offset(&root), revealed_offset - 1);
+    root.handle_event(key(KeyCode::PageUp))?;
+    draw_view(&mut terminal, &root)?;
+    draw_view(&mut terminal, &root)?;
+    assert_eq!(scroll_offset(&root), revealed_offset - 6);
+    assert_eq!(button_focuses(&root), vec![false, true]);
+    assert!(!rendered_text(&terminal).contains("Last"));
+    Ok(())
+}
+
+#[test]
+fn pointer_focus_preserves_a_partially_visible_buttons_scroll_offset() -> leptatui::app::Result<()>
+{
+    let mut root = div((button("First"), text("gap\n".repeat(10))));
+    let mut terminal = Terminal::new(TestBackend::new(16, 4))?;
+
+    draw_view(&mut terminal, &root)?;
+    root.handle_event(mouse(MouseEventKind::ScrollDown, 0, 0))?;
+    draw_view(&mut terminal, &root)?;
+    assert_eq!(scroll_offset(&root), 1);
+
+    root.handle_event(mouse(MouseEventKind::Moved, 1, 0))?;
+    draw_view(&mut terminal, &root)?;
+    assert_eq!(button_focuses(&root), vec![true]);
+    assert_eq!(scroll_offset(&root), 1);
+    Ok(())
+}
+
+#[test]
+fn tab_reveals_the_entire_text_area_border() -> leptatui::app::Result<()> {
+    for (height, tab_key) in [(4u16, KeyCode::Tab), (7, KeyCode::BackTab)] {
+        let field = editable_text_area("value").with_inline_style(
+            TuiStyle::new()
+                .box_sizing(BoxSizing::BorderBox)
+                .size(LayoutSize::new(
+                    Dimension::from(Length::cells(10.0)),
+                    Dimension::from(Length::cells(f32::from(height))),
+                )),
+        );
+        let mut root = div((text("above\nabove\n"), field));
+        let mut terminal = Terminal::new(TestBackend::new(16, 4))?;
+
+        draw_view(&mut terminal, &root)?;
+        root.handle_event(key(tab_key))?;
+        draw_view(&mut terminal, &root)?;
+
+        assert_eq!(scroll_offset(&root), 2);
+        assert_eq!(cell_symbol(&terminal, 0, 0, 16), "┏");
+        assert_eq!(cell_symbol(&terminal, 9, 0, 16), "┓");
+        let painted = rendered_text(&terminal);
+        assert_eq!(painted.contains("┗"), height == 4);
+        assert_eq!(painted.contains("┛"), height == 4);
+    }
+    Ok(())
+}

@@ -468,8 +468,8 @@ fn concrete_app_root_clears_offscreen_control_hit_areas() -> leptatui::app::Resu
 /// # Example Under Test
 ///
 /// ```text
-/// [Docs](https://example.com)
-/// MouseMoved(0, 0)
+/// Standalone local image, then [Docs](https://example.com)
+/// MouseMoved(0, 2)
 /// ```
 ///
 /// # Assertions
@@ -478,10 +478,13 @@ fn concrete_app_root_clears_offscreen_control_hit_areas() -> leptatui::app::Resu
 #[test]
 fn mouse_move_focuses_inline_markdown_link_under_pointer() -> leptatui::app::Result<()> {
     let mut terminal = Terminal::new(TestBackend::new(20, 3))?;
-    let mut view = markdown("[Docs](https://example.com)");
+    let directory = tempfile::tempdir()?;
+    let path = directory.path().join("photo.png");
+    image::RgbImage::new(32, 16).save(&path).expect("fixture PNG should be written");
+    let mut view = markdown(format!("![Photo](<{}>)\n\n[Docs](https://example.com)", path.display()));
 
     draw_view(&mut terminal, view.as_view())?;
-    view.handle_event(mouse(MouseEventKind::Moved, 0, 0))?;
+    view.handle_event(mouse(MouseEventKind::Moved, 0, 2))?;
 
     assert_eq!(view.__focused_control(), Some(FocusedControl::Link));
     Ok(())

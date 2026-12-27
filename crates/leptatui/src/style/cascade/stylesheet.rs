@@ -6,7 +6,39 @@
 
 use crate::{MediaQuery, StyleDeclarations, ThemeVariables, ViewportSize, view::StyleMetadata};
 
+use crate::prelude::{GetUntracked, ReadSignal};
 use crate::style::TuiStyle;
+use std::sync::Arc;
+
+#[derive(Clone, Debug, Default, PartialEq)]
+struct ThemePalettes {
+    palettes: Vec<(&'static str, ThemeVariables)>,
+    selection: ThemeSelection,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+enum ThemeSelection {
+    #[default]
+    First,
+    Fixed(&'static str),
+    Signal(ReadSignal<&'static str>),
+    System,
+}
+
+impl ThemePalettes {
+    fn active(&self) -> &ThemeVariables {
+        let name = match self.selection {
+            ThemeSelection::First => self.palettes[0].0,
+            ThemeSelection::Fixed(name) => name,
+            ThemeSelection::Signal(signal) => signal.get_untracked(),
+            ThemeSelection::System => crate::app::system_appearance(),
+        };
+        self.palettes
+            .iter()
+            .find(|(key, _)| *key == name)
+            .map_or(&self.palettes[0].1, |(_, colors)| colors)
+    }
+}
 
 use super::{StyleSelector, selector::Specificity};
 
@@ -56,6 +88,7 @@ impl StyleRule {
 pub struct Stylesheet {
     /// Rules registered for style resolution.
     rules: Vec<StyleRule>,
+    themes: Option<Arc<ThemePalettes>>,
 }
 
 impl Stylesheet {
@@ -65,7 +98,10 @@ impl Stylesheet {
     ///
     /// A [`Stylesheet`] with no rules.
     pub const fn new() -> Self {
-        Self { rules: Vec::new() }
+        Self {
+            rules: Vec::new(),
+            themes: None,
+        }
     }
 
     /// Creates an empty stylesheet.
@@ -140,9 +176,40 @@ impl Stylesheet {
             .push(StyleRule::new(selector, style).with_media_query(media_query));
     }
 
-    /// Appends all rules from another stylesheet.
+    #[doc(hidden)]
+    pub fn __theme_palette(mut self, name: &'static str, colors: ThemeVariables) -> Self {
+        self.themes_mut().palettes.push((name, colors));
+        self
+    }
+
+    #[doc(hidden)]
+    pub fn __fixed_theme(mut self, name: &'static str) -> Self {
+        self.themes_mut().selection = ThemeSelection::Fixed(name);
+        self
+    }
+
+    #[doc(hidden)]
+    pub fn __select_theme(mut self, signal: ReadSignal<&'static str>) -> Self {
+        self.themes_mut().selection = ThemeSelection::Signal(signal);
+        self
+    }
+
+    #[doc(hidden)]
+    pub fn __system_theme(mut self) -> Self {
+        self.themes_mut().selection = ThemeSelection::System;
+        self
+    }
+
+    fn themes_mut(&mut self) -> &mut ThemePalettes {
+        Arc::make_mut(self.themes.get_or_insert_with(Arc::default))
+    }
+
+    /// Appends all rules and adopts any palette set from another stylesheet.
     pub(crate) fn extend(&mut self, stylesheet: &Self) {
         self.rules.extend(stylesheet.rules.iter().cloned());
+        if let Some(themes) = &stylesheet.themes {
+            self.themes = Some(themes.clone());
+        }
     }
 
     /// Resolves the style for a view.
@@ -224,9 +291,7 @@ impl Stylesheet {
         theme: &ThemeVariables,
     ) -> TuiStyle {
         let mut resolved = StyleDeclarations::from(inherited);
-        resolved.overlay_normal(&StyleDeclarations::from(
-            metadata.view_type().default_style(),
-        ));
+        resolved.overlay_normal(&StyleDeclarations::from(metadata.default_style()));
         resolved.overlay_normal(&StyleDeclarations::from(
             metadata.view_type().default_state_style(
                 metadata.is_focused(),
@@ -250,7 +315,17 @@ impl Stylesheet {
             resolved.overlay_important(rule.style);
         }
 
-        resolved.resolve(theme)
+        let active_theme = stylesheets
+            .iter()
+            .rev()
+            .find_map(|sheet| {
+                sheet
+                    .themes
+                    .as_deref()
+                    .filter(|themes| !themes.palettes.is_empty())
+            })
+            .map_or(theme, ThemePalettes::active);
+        resolved.resolve(active_theme)
     }
 
     /// Returns matching rules in CSS cascade order.
@@ -295,4 +370,56 @@ struct MatchingRule<'a> {
     source_order: usize,
     /// Declarations applied when this rule wins a cascade slot.
     style: &'a StyleDeclarations,
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::prelude::*;
+
+    #[test]
+    fn fixed_named_theme_selects_declared_palette() {
+        let sepia = RwSignal::new("dark").read_only();
+        let fixed = stylesheet! {
+            @theme (sepia);
+            @theme dark { $text: Color::White; }
+            @theme sepia { $text: Color::Yellow; }
+            Text { fg: $theme.text; }
+        };
+        let signal = stylesheet! {
+            @theme (std::convert::identity(sepia));
+            @theme dark { $text: Color::White; }
+            @theme sepia { $text: Color::Yellow; }
+            Text { fg: $theme.text; }
+        };
+        let metadata = StyleMetadata::new(ViewType::Text);
+        for (sheet, color) in [(fixed, Color::Yellow), (signal, Color::White)] {
+            let style = sheet.resolve(&metadata, &[], TuiStyle::new(), &ThemeVariables::new());
+            assert_eq!(style.foreground, Some(color));
+        }
+    }
+
+    #[test]
+    fn named_theme_signal_selects_palette_and_falls_back() {
+        let owner = Owner::new();
+        owner.with(|| {
+            let active = RwSignal::new("light");
+            let selection = active.read_only();
+            let sheet = stylesheet! {
+                @theme (selection);
+                @theme dark { $text: Color::White; }
+                @theme light { $text: Color::Black; }
+                Text { fg: $theme.text; }
+            };
+            let metadata = StyleMetadata::new(ViewType::Text);
+            for (name, expected) in [
+                ("light", Color::Black),
+                ("dark", Color::White),
+                ("unknown", Color::White),
+            ] {
+                active.set(name);
+                let style = sheet.resolve(&metadata, &[], TuiStyle::new(), &ThemeVariables::new());
+                assert_eq!(style.foreground, Some(expected));
+            }
+        });
+    }
 }

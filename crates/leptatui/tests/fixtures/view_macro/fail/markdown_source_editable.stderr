@@ -1,0 +1,5 @@
+error: Markdown source cannot be combined with src or editable
+ --> tests/fixtures/view_macro/fail/markdown_source_editable.rs:8:36
+  |
+8 |         <Markdown source="# Guide" editable=true />
+  |                                    ^^^^^^^^

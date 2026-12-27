@@ -1,10 +1,10 @@
-//! Fail fixture for the removed Markdown source attribute.
+//! Rejects a Markdown element with both input modes.
 
 use leptatui::prelude::*;
 
-/// Triggers the `Markdown` unsupported-source validation failure.
+/// Supplies in-memory Markdown and a file path to the same element.
 fn main() {
     let _ = view! {
-        <Markdown source="guide.md" />
+        <Markdown source="# Guide" src="guide.md" />
     };
 }

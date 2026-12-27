@@ -12,7 +12,7 @@ use crate::{
 use crate::view::core::{
     capabilities::impl_styled_view,
     measurement::{AvailableSpace, measure_rich_text},
-    render::{resolve_style, semantic_paragraph},
+    render::{render_link_label, resolve_style},
 };
 use crate::view::link::{mark_route_visited, sync_route_visited};
 
@@ -117,16 +117,7 @@ impl View for RouteLinkView {
     fn render(&self, ctx: &mut RenderCtx<'_, '_>) -> crate::Result<()> {
         let metadata = self.resolved_metadata();
         let style = resolve_style(&metadata, ctx);
-        if let Some(geometry) = ctx.active_layout_geometry(&self.metadata) {
-            ctx.with_area(geometry.border_box, |ctx| {
-                ctx.render_widget(style.to_block());
-            });
-            ctx.with_area(geometry.content_box, |ctx| {
-                ctx.render_widget(semantic_paragraph(self.label.text(), style));
-            });
-        } else {
-            ctx.render_widget(semantic_paragraph(self.label.text(), style));
-        }
+        render_link_label(ctx, &self.metadata, self.label.text(), style);
         ctx.record_metadata_hit_area(&self.metadata);
         self.metadata.clear_scroll_into_view_request();
         Ok(())
@@ -213,12 +204,7 @@ impl View for RouteLinkView {
     /// Updates focus using a flattened index.
     fn __set_focus_by_index_inner(&mut self, target: usize, index: &mut usize) {
         let focused = *index == target;
-        self.metadata.set_focused(focused);
-        if focused {
-            self.metadata.request_scroll_into_view();
-        } else {
-            self.metadata.clear_scroll_into_view_request();
-        }
+        self.metadata.set_traversal_focus(focused);
         *index = index.saturating_add(1);
     }
 

@@ -12,6 +12,12 @@
 mod backend;
 mod cache;
 mod fallback;
+mod terminal_font;
+mod terminal_palette;
+
+pub(crate) use terminal_palette::TerminalPalette;
+
+pub(crate) use terminal_font::TerminalFont;
 
 pub(crate) use backend::TerminalImageSupport;
 pub(crate) use fallback::{

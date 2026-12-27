@@ -19,20 +19,41 @@ mod view;
 
 use proc_macro::TokenStream;
 
-/// Converts a zero-argument function returning a view-compatible value into a
-/// Leptatui component type.
+/// Converts a view-producing function into a retained Leptatui component type.
+///
+/// Data parameters declared as `T` are automatically wrapped in `Prop<T>` inside
+/// the component body. Render the handle directly in `view!` or read it with
+/// `.get()` or `.with()` to track changing inputs without rerunning component
+/// setup. Explicit `Prop<T>` declarations remain supported without double wrapping.
+/// `#[prop(callback)]` retains event handlers;
+/// `#[prop(static)]` retains intentional setup-only inputs. Structural children
+/// are retained lazily in their consuming context.
 #[proc_macro_attribute]
 pub fn component(args: TokenStream, input: TokenStream) -> TokenStream {
     component::expand(args, input)
 }
 
-/// Converts declarative terminal element syntax into Leptatui view builders.
+/// Converts declarative terminal syntax into automatically tracked view bindings.
+///
+/// Data expressions track the signals they read; event callbacks are retained
+/// and execute only for events. Updates preserve compatible control state.
+/// Construct terminal markup with `view! { ... }`.
+///
+/// # View syntax
+///
+/// Use brace-delimited terminal markup.
+#[rust_analyzer::macro_style(braces)]
 #[proc_macro]
 pub fn view(input: TokenStream) -> TokenStream {
     view::expand(input)
 }
 
 /// Converts declarative terminal stylesheet syntax into Leptatui style rules.
+///
+/// # View syntax
+///
+/// Use brace-delimited terminal stylesheets.
+#[rust_analyzer::macro_style(braces)]
 #[proc_macro]
 pub fn stylesheet(input: TokenStream) -> TokenStream {
     stylesheet::expand(input)
@@ -70,4 +91,11 @@ pub fn derive_query_params(input: TokenStream) -> TokenStream {
     route_params::expand(input, route_params::ParameterSource::Query)
         .unwrap_or_else(syn::Error::into_compile_error)
         .into()
+}
+
+/// Generates the built-in semantic vocabulary for the runtime crate.
+#[doc(hidden)]
+#[proc_macro]
+pub fn __view_ide_catalog(_input: TokenStream) -> TokenStream {
+    view::catalog::expand().into()
 }
