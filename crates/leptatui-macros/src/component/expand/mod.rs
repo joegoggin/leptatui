@@ -63,6 +63,7 @@ pub(super) fn component(
             body.stmts.insert(
                 0,
                 parse_quote! {
+                    #[allow(unused_variables)]
                     let #hook = #leptatui::#hook::<#model>;
                 },
             );

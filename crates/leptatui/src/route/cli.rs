@@ -256,6 +256,10 @@ fn parse_segments(path: &str) -> Result<Vec<Segment>> {
                     )));
                 }
                 Ok(Segment::Parameter(name.to_owned()))
+            } else if matches!(segment, "." | "..") || segment.contains(['?', '#']) {
+                Err(config(format!(
+                    "invalid literal segment '{segment}' in '{path}'"
+                )))
             } else {
                 Ok(Segment::Literal(segment.to_owned()))
             }
@@ -356,7 +360,7 @@ impl Entry {
             }
             params.0.insert(name.clone(), value.clone());
         }
-        if let Some((name, matches)) = matches.subcommand() {
+        if let Some((name, child_matches)) = matches.subcommand() {
             if let Some(model) = self.destination.as_ref().and_then(|page| page.models.query) {
                 for &(option, _) in model.fields {
                     if matches.contains_id(&format!("query:{option}")) {
@@ -374,7 +378,7 @@ impl Entry {
                 .iter()
                 .find(|entry| entry.name == name)
                 .expect("parsed command exists")
-                .location(matches, params);
+                .location(child_matches, params);
         }
         self.destination
             .as_ref()
@@ -454,6 +458,11 @@ mod tests {
         unexpected_page()
     }
 
+    #[component(query_params = Query)]
+    fn Overview() -> impl IntoView {
+        crate::text("overview")
+    }
+
     #[component]
     fn Shell(children: Children) -> impl IntoView {
         view! { <Div>{children()}</Div> }
@@ -465,7 +474,8 @@ mod tests {
                 <Shell>
                     <Routes fallback=|| crate::text("fallback")>
                         <ParentRoute path="/projects/:project" command="project" view=|| view! { <Outlet /> }>
-                            <Route path="/" view=|| crate::text("overview") />
+                            <Route path="/" view=Overview />
+                            <Route path="/activity" subcommand="activity" view=|| crate::text("activity") />
                             <ParentRoute path="/issues" subcommand="issues" view=|| view! { <Outlet /> }>
                                 <Route path="/:id" subcommand="show" view=TestPage />
                             </ParentRoute>
@@ -519,6 +529,36 @@ mod tests {
                 None
             )
         );
+    }
+
+    #[test]
+    fn default_page_options_are_scoped_to_the_parent() {
+        assert_eq!(
+            run(&["test", "project", "design", "activity"]),
+            ("/projects/design/activity".into(), 1, None)
+        );
+        assert_eq!(
+            run(&[
+                "test",
+                "project",
+                "design",
+                "--start-line",
+                "10",
+                "activity"
+            ])
+            .2,
+            Some(ErrorKind::ValueValidation)
+        );
+    }
+
+    #[test]
+    fn rejects_literals_that_change_during_location_parsing() {
+        for path in ["/a/./b", "/a/../b", "/a?b", "/a#b"] {
+            assert!(matches!(
+                parse_segments(path),
+                Err(Error::RouterCli(message)) if message.contains("invalid literal segment")
+            ));
+        }
     }
 
     #[test]
