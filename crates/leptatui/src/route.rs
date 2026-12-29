@@ -818,7 +818,7 @@ struct RouteDefinition {
     #[cfg(feature = "clap")]
     command: Option<cli::Declaration>,
     #[cfg(feature = "clap")]
-    models: [Option<ParameterModel>; 2],
+    models: RouteModels,
     /// Static, parameterized, or wildcard path pattern.
     path: String,
     /// Deferred component or view factory.
@@ -853,29 +853,42 @@ pub struct ParameterModel {
     pub validate: fn(&ParamsMap) -> Result<String, ParamsError>,
 }
 
+#[doc(hidden)]
+#[derive(Clone, Copy, Default)]
+pub struct RouteModels {
+    pub path: Option<ParameterModel>,
+    pub query: Option<ParameterModel>,
+}
+
 #[cfg(feature = "clap")]
 mod cli;
 
 #[cfg(feature = "clap")]
 pub(crate) use cli::prepare_cli;
 
+#[cfg(feature = "clap")]
+fn route_definition_mut(route: &mut AnyView) -> &mut RouteDefinition {
+    route
+        .downcast_mut::<RouteDefinitionView>()
+        .unwrap()
+        .definition
+        .as_mut()
+        .unwrap()
+}
+
 #[doc(hidden)]
 pub fn __command_route(
     mut route: AnyView,
     name: &'static str,
     nested: bool,
-    models: [Option<ParameterModel>; 2],
+    models: RouteModels,
 ) -> AnyView {
     #[cfg(feature = "clap")]
     {
+        let definition = route_definition_mut(&mut route);
+        definition.command = Some(cli::Declaration { name, nested });
+        definition.models = models;
         route
-            .downcast_mut::<RouteDefinitionView>()
-            .unwrap()
-            .definition
-            .as_mut()
-            .unwrap()
-            .command = Some(cli::Declaration { name, nested });
-        __model_route(route, models)
     }
     #[cfg(not(feature = "clap"))]
     {
@@ -886,14 +899,8 @@ pub fn __command_route(
 
 #[cfg(feature = "clap")]
 #[doc(hidden)]
-pub fn __model_route(mut route: AnyView, models: [Option<ParameterModel>; 2]) -> AnyView {
-    route
-        .downcast_mut::<RouteDefinitionView>()
-        .unwrap()
-        .definition
-        .as_mut()
-        .unwrap()
-        .models = models;
+pub fn __model_route(mut route: AnyView, models: RouteModels) -> AnyView {
+    route_definition_mut(&mut route).models = models;
     route
 }
 
@@ -1016,7 +1023,7 @@ pub fn __route_definition(
             #[cfg(feature = "clap")]
             command: None,
             #[cfg(feature = "clap")]
-            models: [None, None],
+            models: RouteModels::default(),
             path: path.into(),
             view,
             children: extract_definitions(children),
@@ -1484,7 +1491,7 @@ mod tests {
             #[cfg(feature = "clap")]
             command: None,
             #[cfg(feature = "clap")]
-            models: [None, None],
+            models: RouteModels::default(),
             path: path.to_owned(),
             view: Rc::new(|| crate::text("test").into_view()),
             children,

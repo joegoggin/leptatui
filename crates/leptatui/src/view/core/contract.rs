@@ -137,11 +137,11 @@ pub trait View: Any {
     }
 
     #[doc(hidden)]
-    fn __route_models() -> [Option<crate::__private::ParameterModel>; 2]
+    fn __route_models() -> crate::__private::RouteModels
     where
         Self: Sized,
     {
-        [None, None]
+        crate::__private::RouteModels::default()
     }
 
     #[doc(hidden)]

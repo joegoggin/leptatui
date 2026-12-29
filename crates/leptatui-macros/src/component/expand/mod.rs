@@ -51,10 +51,11 @@ pub(super) fn component(
     let leptatui = crate::crate_path::leptatui();
 
     let mut metadata = Vec::new();
-    for (model, hook, trait_name, parser) in [
-        (route, "use_params", "RouteParams", "from_params"),
-        (query, "use_query", "QueryParams", "from_query"),
+    for (field, model, hook, trait_name, parser) in [
+        ("path", route, "use_params", "RouteParams", "from_params"),
+        ("query", query, "use_query", "QueryParams", "from_query"),
     ] {
+        let field = syn::Ident::new(field, ident.span());
         if let Some(model) = model {
             let hook = syn::Ident::new(hook, ident.span());
             let trait_name = syn::Ident::new(trait_name, ident.span());
@@ -66,7 +67,7 @@ pub(super) fn component(
                 },
             );
             metadata.push(quote! {
-                Some(#leptatui::__private::ParameterModel {
+                #field: Some(#leptatui::__private::ParameterModel {
                     fields: <#model as #leptatui::#trait_name>::__fields(),
                     validate: |values| {
                         let value = <#model as #leptatui::#trait_name>::#parser(values)?;
@@ -75,7 +76,7 @@ pub(super) fn component(
                 })
             });
         } else {
-            metadata.push(quote! { None });
+            metadata.push(quote! { #field: None });
         }
     }
 
@@ -196,8 +197,8 @@ pub(super) fn component(
 
         impl #leptatui::View for #ident {
             #[doc(hidden)]
-            fn __route_models() -> [Option<#leptatui::__private::ParameterModel>; 2] {
-                [#(#metadata),*]
+            fn __route_models() -> #leptatui::__private::RouteModels {
+                #leptatui::__private::RouteModels { #(#metadata),* }
             }
 
             #[doc = "Handles a component app event with retained-layout reporting."]

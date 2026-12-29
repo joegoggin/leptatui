@@ -17,7 +17,7 @@ pub(super) struct Declaration {
 pub(super) struct StartupRoute {
     path: String,
     command: Option<Declaration>,
-    models: [Option<ParameterModel>; 2],
+    models: RouteModels,
     children: Vec<StartupRoute>,
 }
 
@@ -51,7 +51,7 @@ enum Segment {
 
 struct Destination {
     path: Vec<Segment>,
-    models: [Option<ParameterModel>; 2],
+    models: RouteModels,
 }
 
 struct Entry {
@@ -172,6 +172,7 @@ fn collect(
             continue;
         };
         let path = parse_segments(&full)?;
+        let segment_count = path.len();
         let offset = if declaration.nested {
             parent
                 .as_ref()
@@ -206,7 +207,7 @@ fn collect(
             children: Vec::new(),
         };
         if let Some(target) = target {
-            validate_fields(&path, target.models[0])?;
+            validate_fields(&path, target.models.path)?;
             entry.destination = Some(Destination {
                 path,
                 models: target.models,
@@ -216,7 +217,7 @@ fn collect(
             &route.children,
             &full,
             entries,
-            Some((&mut entry, split_segments(&full).len())),
+            Some((&mut entry, segment_count)),
         )?;
         if entry.destination.is_none() && entry.children.is_empty() {
             return Err(config(format!(
@@ -310,7 +311,7 @@ impl Entry {
                     .required(true),
             );
         }
-        if let Some(model) = self.destination.as_ref().and_then(|page| page.models[1]) {
+        if let Some(model) = self.destination.as_ref().and_then(|page| page.models.query) {
             let mut options = BTreeSet::new();
             for &(name, optional) in model.fields {
                 let option = name.replace('_', "-");
@@ -356,7 +357,7 @@ impl Entry {
             params.0.insert(name.clone(), value.clone());
         }
         if let Some((name, matches)) = matches.subcommand() {
-            if let Some(model) = self.destination.as_ref().and_then(|page| page.models[1]) {
+            if let Some(model) = self.destination.as_ref().and_then(|page| page.models.query) {
                 for &(option, _) in model.fields {
                     if matches.contains_id(&format!("query:{option}")) {
                         return Err(ParamsError::Parse {
@@ -375,15 +376,24 @@ impl Entry {
                 .expect("parsed command exists")
                 .location(matches, params);
         }
-        let destination = self
-            .destination
+        self.destination
             .as_ref()
-            .expect("parsed command has a destination");
-        if let Some(model) = destination.models[0] {
-            (model.validate)(&params)?;
+            .expect("parsed command has a destination")
+            .location(matches, &params)
+    }
+}
+
+impl Destination {
+    fn location(
+        &self,
+        matches: &ArgMatches,
+        params: &ParamsMap,
+    ) -> std::result::Result<String, ParamsError> {
+        if let Some(model) = self.models.path {
+            (model.validate)(params)?;
         }
         let mut location = String::new();
-        for segment in &destination.path {
+        for segment in &self.path {
             location.push('/');
             match segment {
                 Segment::Literal(value) => location.push_str(value),
@@ -395,7 +405,7 @@ impl Entry {
         if location.is_empty() {
             location.push('/');
         }
-        if let Some(model) = destination.models[1] {
+        if let Some(model) = self.models.query {
             let query = ParamsMap(
                 model
                     .fields

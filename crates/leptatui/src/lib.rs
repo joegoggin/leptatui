@@ -394,7 +394,7 @@ pub mod __private {
     pub use crate::markdown::__markdown_element;
     pub use crate::route::{
         __command_route, __optional_param, __outlet, __push_query_param, __required_param,
-        __route_definition, __routes, ParameterModel,
+        __route_definition, __routes, ParameterModel, RouteModels,
     };
     pub use crate::view::boundary::dynamic::__bind;
     pub use crate::view::core::events::__handle_builtin_event_with_layout;

@@ -149,7 +149,7 @@ impl Element {
         if let Some(name) = command.or(subcommand) {
             let models = match syn::parse2::<Expr>(view)? {
                 Expr::Path(path) => quote! { <#path as #leptatui::View>::__route_models() },
-                _ => quote! { [None, None] },
+                _ => quote! { #leptatui::__private::RouteModels::default() },
             };
             return Ok(
                 quote! { #leptatui::__private::__route_command!(#definition, #name, #nested, #models) },
@@ -157,7 +157,7 @@ impl Element {
         }
         let models = match syn::parse2::<Expr>(view)? {
             Expr::Path(path) => quote! { <#path as #leptatui::View>::__route_models },
-            _ => quote! { || [None, None] },
+            _ => quote! { || #leptatui::__private::RouteModels::default() },
         };
         Ok(quote! { #leptatui::__private::__route_models!(#definition, #models) })
     }
