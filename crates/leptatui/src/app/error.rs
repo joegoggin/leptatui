@@ -10,6 +10,10 @@ pub type Result<T> = std::result::Result<T, Error>;
 /// Errors returned by Leptatui runtime APIs.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
+    #[cfg(feature = "clap")]
+    #[error("invalid router CLI configuration: {0}")]
+    RouterCli(String),
+
     /// Terminal setup, rendering, input, or cleanup failed.
     #[error("terminal I/O failed")]
     Io(#[from] std::io::Error),

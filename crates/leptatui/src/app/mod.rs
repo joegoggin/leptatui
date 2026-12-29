@@ -251,6 +251,10 @@ where
     /// Returns a runtime [`Error`] if terminal setup, rendering, input,
     /// cleanup, event polling, or link activation fails.
     async fn run_managed(&mut self) -> Result<()> {
+        #[cfg(feature = "clap")]
+        if !self.root.__prepare_cli()? {
+            return Ok(());
+        }
         let mut session = TerminalSession::enter()?;
         let panic_hook = session.install_panic_hook();
 

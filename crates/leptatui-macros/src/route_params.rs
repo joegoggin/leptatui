@@ -85,6 +85,7 @@ pub(crate) fn expand(input: DeriveInput, source: ParameterSource) -> Result<Toke
     let name = &input.ident;
     let mut mapped_names = BTreeSet::new();
     let mut initializers = Vec::new();
+    let mut descriptors = Vec::new();
     let mut serializers = Vec::new();
 
     for field in &fields.named {
@@ -102,6 +103,8 @@ pub(crate) fn expand(input: DeriveInput, source: ParameterSource) -> Result<Toke
                 ),
             ));
         }
+        let optional = option_inner(&field.ty).is_some();
+        descriptors.push(quote! { (#parameter_name, #optional) });
         let initializer = if let Some(inner) = option_inner(&field.ty) {
             if source == ParameterSource::Query {
                 serializers.push(quote! {
@@ -149,6 +152,10 @@ pub(crate) fn expand(input: DeriveInput, source: ParameterSource) -> Result<Toke
 
     Ok(quote! {
         impl #leptatui::#trait_ident for #name {
+            fn __fields() -> &'static [(&'static str, bool)] {
+                &[#(#descriptors),*]
+            }
+
             fn #method_ident(
                 params: &#leptatui::ParamsMap,
             ) -> ::core::result::Result<Self, #leptatui::ParamsError> {

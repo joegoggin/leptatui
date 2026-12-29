@@ -116,11 +116,14 @@ impl Element {
     /// unsupported, or child declaration structure is invalid.
     pub(super) fn expand_route_definition(&self) -> Result<TokenStream> {
         let path = self.required_attr("path")?;
-        let route_view = route_factory(self.required_attr("view")?)?;
-        if self.attrs.len() != 2 {
+        let view = self.required_attr("view")?;
+        let route_view = route_factory(view.clone())?;
+        let command = self.optional_attr("command")?;
+        let subcommand = self.optional_attr("subcommand")?;
+        if self.attrs.len() != 2 + usize::from(command.is_some() || subcommand.is_some()) {
             return Err(Error::new_spanned(
                 &self.name,
-                "Route declarations only accept path and view attributes",
+                "Route accepts path, view, and one of command or subcommand",
             ));
         }
         let children = if self.name == "ParentRoute" {
@@ -135,13 +138,28 @@ impl Element {
             Vec::new()
         };
         let leptatui = crate::crate_path::leptatui();
-        Ok(quote! {
+        let definition = quote! {
             #leptatui::__private::__route_definition(
                 #path,
                 ::std::rc::Rc::new(#route_view),
                 ::std::vec![#(#leptatui::IntoView::into_view(#children)),*],
             )
-        })
+        };
+        let nested = subcommand.is_some();
+        if let Some(name) = command.or(subcommand) {
+            let models = match syn::parse2::<Expr>(view)? {
+                Expr::Path(path) => quote! { <#path as #leptatui::View>::__route_models() },
+                _ => quote! { [None, None] },
+            };
+            return Ok(
+                quote! { #leptatui::__private::__route_command!(#definition, #name, #nested, #models) },
+            );
+        }
+        let models = match syn::parse2::<Expr>(view)? {
+            Expr::Path(path) => quote! { <#path as #leptatui::View>::__route_models },
+            _ => quote! { || [None, None] },
+        };
+        Ok(quote! { #leptatui::__private::__route_models!(#definition, #models) })
     }
 
     /// Expands direct route-declaration children.

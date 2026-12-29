@@ -36,6 +36,8 @@ pub struct DynamicView {
 
 /// Deferred dynamic view state shared by cloned dynamic boundaries.
 struct DynamicViewInner {
+    #[cfg(feature = "clap")]
+    startup_boundary: bool,
     child: Box<dyn Fn() -> AnyView>,
     /// Property update applied to the retained node under dependency tracking.
     binding: Option<Box<dyn Fn(AnyView, bool) -> AnyView>>,
@@ -201,10 +203,20 @@ impl Drop for DynamicViewInner {
 }
 
 impl DynamicView {
+    #[cfg(feature = "clap")]
+    pub(crate) fn stop_startup_traversal(mut self) -> Self {
+        Rc::get_mut(&mut self.inner)
+            .expect("startup boundary must be marked before sharing")
+            .startup_boundary = true;
+        self
+    }
+
     /// Creates a dynamic view boundary from a child-producing closure.
     pub(crate) fn new(child: impl Fn() -> AnyView + 'static) -> Self {
         Self {
             inner: Rc::new(DynamicViewInner {
+                #[cfg(feature = "clap")]
+                startup_boundary: false,
                 child: Box::new(child),
                 binding: None,
                 invalidation: DynamicInvalidation::Child,
@@ -235,6 +247,8 @@ impl DynamicView {
     ) -> Self {
         Self {
             inner: Rc::new(DynamicViewInner {
+                #[cfg(feature = "clap")]
+                startup_boundary: false,
                 child: Box::new(child),
                 binding: None,
                 invalidation: DynamicInvalidation::Key(Box::new(key_changed)),
@@ -570,6 +584,13 @@ impl View for DynamicView {
         self
     }
 
+    #[cfg(feature = "clap")]
+    fn __visit_startup(&self, visitor: &mut dyn FnMut(&AnyView)) {
+        if !self.inner.startup_boundary {
+            self.with_current_view(|child| visitor(child));
+        }
+    }
+
     fn __visit_layout_children(
         &self,
         ctx: &mut RenderCtx<'_, '_>,
@@ -776,6 +797,8 @@ pub fn __bind<V: View>(view: V, update: impl Fn(V, bool) -> V + 'static) -> Dyna
     let initial = RefCell::new(Some(view));
     DynamicView {
         inner: Rc::new(DynamicViewInner {
+            #[cfg(feature = "clap")]
+            startup_boundary: false,
             child: Box::new(move || {
                 initial
                     .borrow_mut()

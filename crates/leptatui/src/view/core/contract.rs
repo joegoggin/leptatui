@@ -136,6 +136,19 @@ pub trait View: Any {
         None
     }
 
+    #[doc(hidden)]
+    fn __route_models() -> [Option<crate::__private::ParameterModel>; 2]
+    where
+        Self: Sized,
+    {
+        [None, None]
+    }
+
+    #[doc(hidden)]
+    fn __visit_startup(&self, visitor: &mut dyn FnMut(&AnyView)) {
+        self.children().iter().for_each(visitor);
+    }
+
     /// Returns direct children in render order.
     ///
     /// # Returns

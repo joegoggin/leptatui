@@ -153,4 +153,25 @@ See `crates/leptatui/examples/multi_page_demo.rs` or run
 `cargo run --example multi_page_demo` for a complete routing and context
 example with shared counter and theme state.
 
+## Launch routes from the command line
+
+Enable Leptatui's optional `clap` feature and add `command="name"` to a
+route to expose it at the CLI root. Use `subcommand="name"` to attach a
+route to its nearest CLI-enabled parent. An unmarked direct child with
+`path="/"` is the parent command's default page. Set `subcommand` on
+that child to require its name at launch. A nested route can use
+`command` to launch directly while keeping its parent layout.
+
+Path placeholders become positionals, and a page's query fields become
+long options. Use
+`#[component(route_params = IssueParams, query_params = IssueQuery)]`
+to validate both models at startup and call `use_params()?` and
+`use_query()?` inside the page. Start the app with the usual `App::run()`.
+With no command, the router opens its configured initial path.
+
+```sh
+cargo run -p leptatui --features clap --example router_cli -- issue "design/ux" 42 --line 10
+cargo run -p leptatui --features clap --example router_cli -- archive design issue --help
+```
+
 [Documentation index](../README.md) · [Feature index](features.md)

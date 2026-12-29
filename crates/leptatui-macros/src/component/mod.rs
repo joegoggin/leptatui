@@ -26,18 +26,25 @@ use syn::{Error, ItemFn, parse_macro_input};
 ///
 /// A [`TokenStream`] containing generated component code or compile errors.
 pub(crate) fn expand(args: TokenStream, input: TokenStream) -> TokenStream {
-    if !args.is_empty() {
-        return Error::new(
-            proc_macro2::Span::call_site(),
-            "#[component] does not accept arguments",
-        )
-        .to_compile_error()
-        .into();
-    }
-
+    let mut route = None;
+    let mut query = None;
+    let parser = syn::meta::parser(|meta| {
+        let slot = if meta.path.is_ident("route_params") {
+            &mut route
+        } else if meta.path.is_ident("query_params") {
+            &mut query
+        } else {
+            return Err(meta.error("expected route_params or query_params"));
+        };
+        if slot.is_some() {
+            return Err(meta.error("duplicate parameter model"));
+        }
+        *slot = Some(meta.value()?.parse::<syn::Type>()?);
+        Ok(())
+    });
+    parse_macro_input!(args with parser);
     let input_fn = parse_macro_input!(input as ItemFn);
-
-    expand::component(input_fn)
+    expand::component(input_fn, route, query)
         .unwrap_or_else(Error::into_compile_error)
         .into()
 }

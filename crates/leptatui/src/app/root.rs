@@ -89,6 +89,12 @@ impl EventOutcome {
 
 /// Runtime adapter consumed by `App`.
 pub trait AppRoot {
+    #[cfg(feature = "clap")]
+    #[doc(hidden)]
+    fn __prepare_cli(&self) -> Result<bool> {
+        Ok(true)
+    }
+
     /// Renders the current root state into the Ratatui frame.
     ///
     /// # Arguments
@@ -175,6 +181,11 @@ pub trait AppRoot {
 }
 
 impl AppRoot for AnyView {
+    #[cfg(feature = "clap")]
+    fn __prepare_cli(&self) -> Result<bool> {
+        crate::route::prepare_cli(self)
+    }
+
     /// Renders a view root inside a fresh Leptatui context scope.
     ///
     /// # Arguments

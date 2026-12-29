@@ -362,3 +362,13 @@ Use `n` or Enter to run or advance, `b` to inspect previous results, `r` to
 retry an unexpected failure, Shift+`R` to clean the walkthrough subtree and
 restart, `f` to enter the failure tour, and `q` to quit. Reset never deletes the
 process-specific scoped root.
+
+### Router CLI
+
+`router_cli` demonstrates nested startup commands, typed path arguments,
+and query options. Press `q` to exit the TUI.
+
+```sh
+cargo run -p leptatui --features clap --example router_cli -- issue "design/ux" 42 --line 10
+cargo run -p leptatui --features clap --example router_cli -- archive design issue --help
+```
