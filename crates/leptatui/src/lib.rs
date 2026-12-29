@@ -380,6 +380,7 @@ macro_rules! view_error {
 #[doc(hidden)]
 /// Hidden implementation details used by generated macro code.
 pub mod __private {
+    pub use crate::{__route_command, __route_models};
     use crate::{AnyView, IntoView, View};
     use leptos::prelude::Get;
 
@@ -392,8 +393,8 @@ pub mod __private {
     };
     pub use crate::markdown::__markdown_element;
     pub use crate::route::{
-        __optional_param, __outlet, __push_query_param, __required_param, __route_definition,
-        __routes,
+        __command_route, __optional_param, __outlet, __push_query_param, __required_param,
+        __route_definition, __routes, ParameterModel, RouteModels,
     };
     pub use crate::view::boundary::dynamic::__bind;
     pub use crate::view::core::events::__handle_builtin_event_with_layout;

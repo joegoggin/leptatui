@@ -30,6 +30,9 @@ jobs:
       - name: Run tests
         run: cargo test --workspace
 
+      - name: Run Clap routing tests
+        run: cargo test -p leptatui --features clap --lib
+
       - name: Build docs
         run: cargo doc --workspace --no-deps
 

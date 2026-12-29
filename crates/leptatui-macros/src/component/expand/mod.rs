@@ -36,7 +36,11 @@ use self::{
 /// # Errors
 ///
 /// Returns [`syn::Error`] if the function signature is unsupported.
-pub(super) fn component(input_fn: ItemFn) -> syn::Result<TokenStream> {
+pub(super) fn component(
+    input_fn: ItemFn,
+    route: Option<syn::Type>,
+    query: Option<syn::Type>,
+) -> syn::Result<TokenStream> {
     let props = signature::analyze(&input_fn.sig)?;
     let fallible_error = signature::fallible_error(&input_fn.sig);
 
@@ -45,6 +49,37 @@ pub(super) fn component(input_fn: ItemFn) -> syn::Result<TokenStream> {
     let ident = input_fn.sig.ident;
     let mut body = input_fn.block;
     let leptatui = crate::crate_path::leptatui();
+
+    let mut metadata = Vec::new();
+    for (field, model, hook, trait_name, parser) in [
+        ("path", route, "use_params", "RouteParams", "from_params"),
+        ("query", query, "use_query", "QueryParams", "from_query"),
+    ] {
+        let field = syn::Ident::new(field, ident.span());
+        if let Some(model) = model {
+            let hook = syn::Ident::new(hook, ident.span());
+            let trait_name = syn::Ident::new(trait_name, ident.span());
+            let parser = syn::Ident::new(parser, ident.span());
+            body.stmts.insert(
+                0,
+                parse_quote! {
+                    #[allow(unused_variables)]
+                    let #hook = #leptatui::#hook::<#model>;
+                },
+            );
+            metadata.push(quote! {
+                #field: Some(#leptatui::__private::ParameterModel {
+                    fields: <#model as #leptatui::#trait_name>::__fields(),
+                    validate: |values| {
+                        let value = <#model as #leptatui::#trait_name>::#parser(values)?;
+                        Ok(#leptatui::#trait_name::__location_query(&value))
+                    },
+                })
+            });
+        } else {
+            metadata.push(quote! { #field: None });
+        }
+    }
 
     for statement in &mut body.stmts {
         if let Stmt::Macro(statement) = statement
@@ -162,6 +197,11 @@ pub(super) fn component(input_fn: ItemFn) -> syn::Result<TokenStream> {
         #default_impl
 
         impl #leptatui::View for #ident {
+            #[doc(hidden)]
+            fn __route_models() -> #leptatui::__private::RouteModels {
+                #leptatui::__private::RouteModels { #(#metadata),* }
+            }
+
             #[doc = "Handles a component app event with retained-layout reporting."]
             #[doc(hidden)]
             fn __handle_event_with_layout(
@@ -294,6 +334,10 @@ pub(super) fn component(input_fn: ItemFn) -> syn::Result<TokenStream> {
             }
 
             #[doc(hidden)]
+            fn __visit_startup(&self, visitor: &mut dyn FnMut(&#leptatui::AnyView)) {
+                self.__leptatui_owner.with(|| visitor(&self.__leptatui_view));
+            }
+
             fn __is_layout_transparent(&self) -> bool {
                 true
             }

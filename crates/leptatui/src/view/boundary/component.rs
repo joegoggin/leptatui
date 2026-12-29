@@ -576,6 +576,10 @@ impl View for ComponentView {
         self
     }
 
+    fn __visit_startup(&self, visitor: &mut dyn FnMut(&AnyView)) {
+        self.with_component(|component| visitor(component));
+    }
+
     fn __visit_layout_children(
         &self,
         ctx: &mut RenderCtx<'_, '_>,

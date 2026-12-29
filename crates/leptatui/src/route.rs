@@ -85,6 +85,16 @@ pub enum ParamsError {
 
 /// Converts decoded path parameters into an owned model.
 pub trait RouteParams: Sized {
+    #[doc(hidden)]
+    fn __fields() -> &'static [(&'static str, bool)] {
+        &[]
+    }
+
+    #[doc(hidden)]
+    fn __location_query(&self) -> String {
+        String::new()
+    }
+
     /// Converts one decoded parameter map into this model.
     ///
     /// # Arguments
@@ -107,6 +117,16 @@ pub trait RouteParams: Sized {
 /// Derived implementations parse fields through [`FromStr`] and serialize
 /// them through [`fmt::Display`].
 pub trait QueryParams: Sized {
+    #[doc(hidden)]
+    fn __fields() -> &'static [(&'static str, bool)] {
+        &[]
+    }
+
+    #[doc(hidden)]
+    fn __location_query(&self) -> String {
+        self.to_query_string()
+    }
+
     /// Converts one decoded query map into this model.
     ///
     /// # Arguments
@@ -346,6 +366,8 @@ impl History {
 /// Shared router state stored in component context.
 #[derive(Clone)]
 struct RouterContext {
+    #[cfg(feature = "clap")]
+    cli_routes: Arc<Mutex<Vec<std::sync::Weak<Vec<cli::StartupRoute>>>>>,
     history: Arc<Mutex<HistoryState>>,
     pathname: RwSignal<String>,
     search: RwSignal<String>,
@@ -366,6 +388,8 @@ impl RouterContext {
     fn new(initial: &str) -> Self {
         let location = ParsedLocation::parse(initial, "/");
         Self {
+            #[cfg(feature = "clap")]
+            cli_routes: Arc::default(),
             history: Arc::new(Mutex::new(HistoryState {
                 entries: vec![location.clone()],
                 index: 0,
@@ -791,6 +815,10 @@ pub type RouteViewFactory = Rc<dyn Fn() -> AnyView>;
 
 /// Declarative route node collected by [`Routes`].
 struct RouteDefinition {
+    #[cfg(feature = "clap")]
+    command: Option<cli::Declaration>,
+    #[cfg(feature = "clap")]
+    models: RouteModels,
     /// Static, parameterized, or wildcard path pattern.
     path: String,
     /// Deferred component or view factory.
@@ -816,6 +844,100 @@ impl fmt::Debug for RouteDefinition {
             .field("children", &self.children)
             .finish()
     }
+}
+
+#[doc(hidden)]
+#[derive(Clone, Copy)]
+pub struct ParameterModel {
+    pub fields: &'static [(&'static str, bool)],
+    pub validate: fn(&ParamsMap) -> Result<String, ParamsError>,
+}
+
+#[doc(hidden)]
+#[derive(Clone, Copy, Default)]
+pub struct RouteModels {
+    pub path: Option<ParameterModel>,
+    pub query: Option<ParameterModel>,
+}
+
+#[cfg(feature = "clap")]
+mod cli;
+
+#[cfg(feature = "clap")]
+pub(crate) use cli::prepare_cli;
+
+#[cfg(feature = "clap")]
+fn route_definition_mut(route: &mut AnyView) -> &mut RouteDefinition {
+    route
+        .downcast_mut::<RouteDefinitionView>()
+        .unwrap()
+        .definition
+        .as_mut()
+        .unwrap()
+}
+
+#[doc(hidden)]
+pub fn __command_route(
+    mut route: AnyView,
+    name: &'static str,
+    nested: bool,
+    models: RouteModels,
+) -> AnyView {
+    #[cfg(feature = "clap")]
+    {
+        let definition = route_definition_mut(&mut route);
+        definition.command = Some(cli::Declaration { name, nested });
+        definition.models = models;
+        route
+    }
+    #[cfg(not(feature = "clap"))]
+    {
+        let _ = (&mut route, name, nested, models);
+        route
+    }
+}
+
+#[cfg(feature = "clap")]
+#[doc(hidden)]
+pub fn __model_route(mut route: AnyView, models: RouteModels) -> AnyView {
+    route_definition_mut(&mut route).models = models;
+    route
+}
+
+#[cfg(feature = "clap")]
+#[doc(hidden)]
+#[macro_export]
+macro_rules! __route_models {
+    ($route:expr, $models:expr) => {
+        $crate::route::__model_route($route, ($models)())
+    };
+}
+
+#[cfg(not(feature = "clap"))]
+#[doc(hidden)]
+#[macro_export]
+macro_rules! __route_models {
+    ($route:expr, $models:expr) => {
+        $route
+    };
+}
+
+#[cfg(feature = "clap")]
+#[doc(hidden)]
+#[macro_export]
+macro_rules! __route_command {
+    ($route:expr, $name:expr, $nested:expr, $models:expr) => {
+        $crate::route::__command_route($route, $name, $nested, $models)
+    };
+}
+
+#[cfg(not(feature = "clap"))]
+#[doc(hidden)]
+#[macro_export]
+macro_rules! __route_command {
+    ($route:expr, $name:expr, $nested:expr, $models:expr) => {
+        compile_error!("route commands require the leptatui clap feature")
+    };
 }
 
 /// Non-rendering route declaration transported through `view!` children.
@@ -898,6 +1020,10 @@ pub fn __route_definition(
 ) -> AnyView {
     AnyView::new(RouteDefinitionView {
         definition: Some(RouteDefinition {
+            #[cfg(feature = "clap")]
+            command: None,
+            #[cfg(feature = "clap")]
+            models: RouteModels::default(),
             path: path.into(),
             view,
             children: extract_definitions(children),
@@ -919,11 +1045,15 @@ pub fn __route_definition(
 pub fn __routes(fallback: RouteViewFactory, children: Vec<AnyView>) -> impl IntoView {
     let router = use_router();
     let routes = Rc::new(extract_definitions(children));
+    #[cfg(feature = "clap")]
+    let startup_routes = cli::register(&router, &routes);
     let key_router = router.clone();
     let build_router = router.clone();
     let key_routes = Rc::clone(&routes);
-    keyed(
+    let matched_view = keyed(
         move || {
+            #[cfg(feature = "clap")]
+            let _keep_startup_routes = &startup_routes;
             key_router.revision.get();
             let matched = match_routes(&key_routes, &key_router.pathname.get());
             let query = parse_query(&key_router.search.get());
@@ -952,7 +1082,10 @@ pub fn __routes(fallback: RouteViewFactory, children: Vec<AnyView>) -> impl Into
                 fallback()
             }
         },
-    )
+    );
+    #[cfg(feature = "clap")]
+    let matched_view = matched_view.stop_startup_traversal();
+    matched_view
 }
 
 /// Extracts route definitions from declaration views.
@@ -1355,6 +1488,10 @@ mod tests {
     /// A [`RouteDefinition`] suitable for matcher tests.
     fn definition(path: &str, children: Vec<RouteDefinition>) -> RouteDefinition {
         RouteDefinition {
+            #[cfg(feature = "clap")]
+            command: None,
+            #[cfg(feature = "clap")]
+            models: RouteModels::default(),
             path: path.to_owned(),
             view: Rc::new(|| crate::text("test").into_view()),
             children,
